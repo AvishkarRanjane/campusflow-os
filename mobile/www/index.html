@@ -86,8 +86,12 @@
       </p>
       <form id="mobileConnectForm">
         <label for="campusUrl">School / College CampusFlow URL</label>
-        <input id="campusUrl" type="url" required placeholder="https://campusflow-os-green.vercel.app" />
+        <input id="campusUrl" type="url" required placeholder="https://campusflow-os-green.vercel.app" value="https://campusflow-os-green.vercel.app" />
         <button type="submit">Open Mobile App (/mobile)</button>
+        <div style="margin-top:10px;display:flex;gap:8px;">
+          <button type="button" onclick="document.getElementById('campusUrl').value='https://campusflow-os-green.vercel.app'" style="background:#f1f4f0;color:#141918;font-size:12px;min-height:38px;">Live Cloud Demo</button>
+          <button type="button" onclick="document.getElementById('campusUrl').value='http://10.0.2.2:3100'" style="background:#f1f4f0;color:#141918;font-size:12px;min-height:38px;">Android Emulator</button>
+        </div>
         <div id="err" class="err"></div>
       </form>
     </main>

@@ -1,4 +1,5 @@
 import React from "react";
+import Link from "next/link";
 import { DeploymentFitClient } from "@/components/marketing/DeploymentFitClient";
 
 const ONBOARDING_STAGES = [
@@ -36,6 +37,12 @@ export default function DeploymentPage() {
             institution (`CAMPUSFLOW_CLEAN_INSTALL=true`) and configure identity, classes, staff, students, and fees
             from Admin Studio without developer intervention.
           </p>
+          <Link
+            href="/downloads"
+            className="mt-3 inline-flex items-center rounded-lg border border-[var(--border-strong)] bg-[var(--muted)] px-3 py-1.5 text-xs font-semibold text-[var(--foreground)] hover:bg-white"
+          >
+            Download Windows Desktop (.exe) -&gt;
+          </Link>
         </div>
         <div>
           <div className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">
@@ -46,12 +53,20 @@ export default function DeploymentPage() {
             Dedicated mobile view (`/mobile`) and Capacitor Android wrapper (`mobile/`) synced every few seconds to Admin
             Studio edits — showing updated branding, School/College mode, rosters, attendance, fees, and notices live.
           </p>
-          <a
-            href="/mobile/login"
-            className="mt-3 inline-flex items-center rounded-lg border border-[var(--border-strong)] bg-[var(--muted)] px-3 py-1.5 text-xs font-semibold text-[var(--foreground)] hover:bg-white"
-          >
-            Open Live Mobile Companion Sign-In -&gt;
-          </a>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Link
+              href="/downloads"
+              className="inline-flex items-center rounded-lg border border-[var(--border-strong)] bg-[var(--muted)] px-3 py-1.5 text-xs font-semibold text-[var(--foreground)] hover:bg-white"
+            >
+              Download Android App (.apk) -&gt;
+            </Link>
+            <Link
+              href="/mobile/login"
+              className="inline-flex items-center rounded-lg border border-[var(--border-strong)] bg-[var(--muted)] px-3 py-1.5 text-xs font-semibold text-[var(--foreground)] hover:bg-white"
+            >
+              Open Live Mobile Sign-In -&gt;
+            </Link>
+          </div>
         </div>
       </div>
 

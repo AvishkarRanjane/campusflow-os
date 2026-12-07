@@ -86,7 +86,7 @@
       </p>
       <form id="connectForm">
         <label for="serverUrl">CampusFlow Server URL</label>
-        <input id="serverUrl" type="url" required placeholder="https://campusflow-os-green.vercel.app" value="http://localhost:3000" />
+        <input id="serverUrl" type="url" required placeholder="https://campusflow-os-green.vercel.app" value="https://campusflow-os-green.vercel.app" />
         <label for="defaultEntry">Default Desktop Workspace</label>
         <select id="defaultEntry">
           <option value="/app">Institutional ERP (Auto-routes by Role)</option>
@@ -94,6 +94,10 @@
           <option value="/seller">Seller Control Console (Deploy & License)</option>
         </select>
         <button type="submit">Launch Desktop App</button>
+        <div style="margin-top:10px;display:flex;gap:8px;">
+          <button type="button" onclick="document.getElementById('serverUrl').value='http://localhost:3100'" style="background:#f1f4f0;color:#141918;font-size:12px;padding:8px;">Use Local Server (3100)</button>
+          <button type="button" onclick="document.getElementById('serverUrl').value='https://campusflow-os-green.vercel.app'" style="background:#f1f4f0;color:#141918;font-size:12px;padding:8px;">Use Live Demo Cloud</button>
+        </div>
         <div id="err" class="err"></div>
       </form>
     </main>

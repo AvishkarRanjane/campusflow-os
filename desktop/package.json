@@ -1,6 +1,7 @@
 {
   "name": "campusflow-desktop",
   "version": "2.4.0",
+  "author": "CampusFlow OS",
   "description": "CampusFlow OS Desktop Management App for School & College Administrators, Principals, and Office Desks",
   "main": "main.js",
   "scripts": {
@@ -21,7 +22,25 @@
       "output": "dist"
     },
     "win": {
-      "target": ["nsis"]
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "CampusFlow-OS-Desktop-Setup-2.4.0.exe"
+    },
+    "portable": {
+      "artifactName": "CampusFlow-OS-Desktop-Portable-2.4.0.exe"
     },
     "mac": {
       "target": ["dmg"]

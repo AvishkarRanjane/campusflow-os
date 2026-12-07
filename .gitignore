@@ -58,3 +58,5 @@ next-env.d.ts
 /mobile/node_modules/
 /mobile/android/
 /mobile/ios/
+*.exe
+*.apk

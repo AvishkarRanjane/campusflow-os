@@ -10,7 +10,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-0F4C5C?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-B44D12?style=flat-square)](./LICENSE)
 
-**[Visit Live Platform](https://campusflow-os-green.vercel.app)** · **[Interactive Live Sandbox](https://campusflow-os-green.vercel.app/demo)** · **[Plans & ROI Calculator](https://campusflow-os-green.vercel.app/pricing)** · **[Architecture Docs](./docs/ARCHITECTURE.md)**
+**[Visit Live Platform](https://campusflow-os-green.vercel.app)** · **[Download Desktop (.exe) &amp; Mobile (.apk)](https://campusflow-os-green.vercel.app/downloads)** · **[Interactive Live Sandbox](https://campusflow-os-green.vercel.app/demo)** · **[Plans & ROI Calculator](https://campusflow-os-green.vercel.app/pricing)** · **[Architecture Docs](./docs/ARCHITECTURE.md)**
 
 </div>
 

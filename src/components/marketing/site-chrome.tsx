@@ -23,6 +23,7 @@ const SOLUTION_LINKS = [
 ];
 
 const RESOURCE_LINKS = [
+  { href: "/downloads", label: "Download Desktop & Mobile Apps" },
   { href: "/deployment", label: "Deployment & Onboarding" },
   { href: "/security", label: "Security Architecture" },
   { href: "/integrations", label: "Integrations Directory" },
@@ -493,6 +494,8 @@ export function SiteFooter() {
           <div className="col-span-2 md:col-span-1">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Access &amp; Legal</h3>
             <ul className="mt-3 space-y-2.5 text-sm text-slate-300">
+              <li><Link href="/downloads" className="hover:text-white">Download Apps (.exe / .apk)</Link></li>
+              <li><Link href="/mobile/login" className="hover:text-white">Mobile Companion</Link></li>
               <li><Link href="/app/login" className="hover:text-white">Institutional ERP</Link></li>
               <li><Link href="/account/login" className="hover:text-white">Customer Portal</Link></li>
               <li><Link href="/seller/login" className="hover:text-white">Seller Console</Link></li>
