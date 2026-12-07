@@ -11,7 +11,7 @@ const DOWNLOAD_PACKAGES = [
     badge: "Windows 10/11 (x64 Installer)",
     title: "CampusFlow OS Desktop Setup (.exe)",
     size: "81.7 MB",
-    sha256: "799F56D3F1E71779C7F09D1B4241C7FBAF4EBF1AC3C49E7022AB831D38673437",
+    sha256: "6E60166EBE3B949226F5717C7887A4A13A66F9AD26BE1B9F388D77611ABE30B8",
     description:
       "Full Windows NSIS installer for School/College Management, Institution Admins, Office Desks, and Seller Operators. Launches directly into Admin Studio, ERP portals, or Seller Console.",
     href: `${RELEASE_BASE}/CampusFlow-OS-Desktop-Setup-2.4.0.exe`,
@@ -23,7 +23,7 @@ const DOWNLOAD_PACKAGES = [
     badge: "Windows Portable (No Install)",
     title: "CampusFlow OS Desktop Portable (.exe)",
     size: "81.5 MB",
-    sha256: "B450685978C2723AE0DE5D5F4ADBD263C169A8779425860313BCB076202E7667",
+    sha256: "E2881761EE032F9650366EB10A7110CF00F9EA19AC664C2E6BBBFBA1BB626741",
     description:
       "Single-file portable executable — run from any USB drive or locked school office workstation without requiring admin installation rights.",
     href: `${RELEASE_BASE}/CampusFlow-OS-Desktop-Portable-2.4.0.exe`,
@@ -34,10 +34,10 @@ const DOWNLOAD_PACKAGES = [
     icon: Smartphone,
     badge: "Android 6.0+ (.apk)",
     title: "CampusFlow Mobile Companion (.apk)",
-    size: "3.58 MB",
-    sha256: "A94153CB3968867D5D5BEA9F2D5381EA5CA3E174D745961F1CBA0DA58F554DC1",
+    size: "3.60 MB",
+    sha256: "7EBDCFF0657C5E73EBE32DEF5E526EAEB5E71C9B3795AA16C584F5DE917E7458",
     description:
-      "Capacitor Android app for Teachers, Students, Verified Parents, Office Clerks, and Principals. Connects to your institution URL and syncs every Admin Studio change automatically.",
+      "Centralized Capacitor Android app for Teachers, Students, Verified Parents, Office Clerks, and Principals. Sign in with your 10-digit Login ID — zero manual school URL prompt needed.",
     href: `${RELEASE_BASE}/CampusFlow-Mobile-v2.4.0.apk`,
     filename: "CampusFlow-Mobile-v2.4.0.apk",
   },
@@ -54,8 +54,9 @@ export default function DownloadsPage() {
           Download Desktop &amp; Mobile Apps
         </h1>
         <p className="mt-3 text-base leading-relaxed text-[var(--muted-foreground)]">
-          Direct installable packages for Windows desktop management and Android mobile users. Point either app to your
-          institution&apos;s server URL (or live demo cloud) and sign in with Admin-issued credentials.
+          Direct installable packages for Windows desktop institution installation and centralized Android mobile users.
+          Set up your school or college once in the Desktop Wizard, then students, parents, teachers, and staff simply
+          sign in with their 10-digit Login ID — zero manual URL prompts.
         </p>
       </div>
 
@@ -130,12 +131,12 @@ export default function DownloadsPage() {
         </div>
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-sm font-semibold text-[var(--primary)]">
-            <ShieldCheck className="h-4 w-4" /> First-Run Setup for Schools &amp; Colleges
+            <ShieldCheck className="h-4 w-4" /> Institution Onboarding &amp; Centralized Mobile Flow
           </div>
           <ol className="list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-[var(--muted-foreground)] sm:text-sm">
-            <li>Open the Desktop App and connect your institution URL (or <code>https://campusflow-os-green.vercel.app</code>).</li>
-            <li>Sign in as Institution Admin and configure school/college details, classes, subjects, staff, and students in <strong>Admin Studio</strong>.</li>
-            <li>Teachers, Students, Verified Parents, and Principals open the Android APK or <code>/mobile</code> and see changes live.</li>
+            <li>Open the Desktop App and complete the <strong>First-Time Setup Wizard</strong> (<code>/install</code>) with institution details and logo.</li>
+            <li>Principal adds Staff &amp; Class Teachers; Class Teachers enroll Students &amp; Parents to auto-generate 10-digit Login IDs and 12-char temporary passwords.</li>
+            <li>Students, Parents, and Teachers open the official Android APK or <code>/mobile</code> and sign in with their 10-digit Login ID — institution branding loads automatically without any URL prompt.</li>
           </ol>
         </div>
       </div>

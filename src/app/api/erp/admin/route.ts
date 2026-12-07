@@ -5,7 +5,10 @@ import { hashPassword } from "better-auth/crypto";
 import { execute, getDb, nowIso, queryAll, queryOne, uid } from "@/db/client";
 import { getErpContext } from "@/lib/auth-helpers";
 import { STARTER_TEMPLATES } from "@/lib/academic-mode";
-import { generateTemporaryPassword } from "@/lib/demo-auth";
+import {
+  generate12CharPassword,
+  generateUnique10DigitLoginId,
+} from "@/lib/credentials";
 import { logAudit } from "@/lib/security/audit";
 
 const adminSchema = z.discriminatedUnion("action", [
@@ -14,6 +17,7 @@ const adminSchema = z.discriminatedUnion("action", [
     name: z.string().min(2),
     shortCode: z.string().min(2).max(12),
     logoText: z.string().min(1).max(4),
+    logoDataUrl: z.string().max(600000).optional(),
     primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
     accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
     tagline: z.string().max(160),
@@ -22,6 +26,10 @@ const adminSchema = z.discriminatedUnion("action", [
     contactPhone: z.string().max(40),
     city: z.string().max(80).optional().default(""),
     state: z.string().max(80).optional().default(""),
+    address: z.string().max(300).optional().default(""),
+    website: z.string().max(180).optional().default(""),
+    principalName: z.string().max(120).optional().default(""),
+    academicYear: z.string().max(40).optional().default("2026-27"),
     micrositeEnabled: z.boolean(),
   }),
   z.object({
@@ -107,7 +115,33 @@ const adminSchema = z.discriminatedUnion("action", [
     officeWorkspace: z.string().default("NONE"),
     departmentName: z.string().default("General"),
     designation: z.string().default("Staff"),
+    employeeCode: z.string().max(40).optional().default(""),
+    mobileNumber: z.string().max(30).optional().default(""),
+    assignedSectionId: z.string().optional().default(""),
+    assignedSubjectId: z.string().optional().default(""),
+    setAsClassLead: z.boolean().optional().default(false),
     canPublishResults: z.boolean().default(false),
+  }),
+  z.object({
+    action: z.literal("UPDATE_STAFF_USER"),
+    membershipId: z.string().min(2),
+    name: z.string().min(2),
+    portalRole: z.string().min(2),
+    officeWorkspace: z.string().default("NONE"),
+    departmentName: z.string().default("General"),
+    designation: z.string().default("Staff"),
+    employeeCode: z.string().max(40).optional().default(""),
+    mobileNumber: z.string().max(30).optional().default(""),
+    canPublishResults: z.boolean().default(false),
+  }),
+  z.object({
+    action: z.literal("SET_STAFF_STATUS"),
+    userId: z.string().min(2),
+    status: z.enum(["ACTIVE", "INACTIVE"]),
+  }),
+  z.object({
+    action: z.literal("RESET_USER_PASSWORD"),
+    userId: z.string().min(2),
   }),
   z.object({
     action: z.literal("ASSIGN_TEACHER"),
@@ -123,15 +157,19 @@ const adminSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("ADD_STUDENT_WITH_PARENT"),
     fullName: z.string().min(2),
-    admissionNo: z.string().min(2),
+    admissionNo: z.string().max(40).optional().default(""),
     rollNo: z.string().min(1),
     academicUnitId: z.string().min(2),
     sectionBatchId: z.string().min(2),
-    email: z.string().email(),
+    dateOfBirth: z.string().max(30).optional().default(""),
+    gender: z.string().max(24).optional().default(""),
+    address: z.string().max(250).optional().default(""),
+    email: z.string().email().or(z.literal("")).optional().default(""),
     phone: z.string().max(30).optional().default(""),
     studentPassword: z.string().min(6).max(80).optional(),
     createStudentLogin: z.boolean().default(true),
     parentName: z.string().max(120).optional().default(""),
+    parentMobile: z.string().max(30).optional().default(""),
     parentEmail: z.string().email().or(z.literal("")).optional().default(""),
     relationship: z.string().max(40).optional().default("Guardian"),
     parentPassword: z.string().min(6).max(80).optional(),
@@ -159,25 +197,34 @@ async function provisionPortalAccount(
     officeWorkspace: string;
     departmentName: string;
     designation: string;
+    employeeCode?: string;
+    mobileNumber?: string;
     canPublishResults: boolean;
     now: string;
   },
-): Promise<{ userId: string; tempPassword: string | null }> {
+): Promise<{ userId: string; loginId: string; tempPassword: string | null }> {
   const cleanEmail = params.email.trim().toLowerCase();
-  const existing = queryOne<{ id: string }>(db, `SELECT id FROM "user" WHERE lower(email) = ?`, [cleanEmail]);
+  const existing = queryOne<{ id: string; loginId: string | null }>(
+    db,
+    `SELECT id, "loginId" FROM "user" WHERE lower(email) = ?`,
+    [cleanEmail],
+  );
   let userId = existing?.id;
+  let loginId = existing?.loginId || "";
   let issuedPassword: string | null = null;
 
   if (!userId) {
     userId = uid("usr");
-    const chosen = params.password?.trim() || generateTemporaryPassword();
+    loginId = generateUnique10DigitLoginId(db);
+    const chosen = params.password?.trim() || generate12CharPassword();
+    const mustChange = params.password?.trim() ? 0 : 1;
     issuedPassword = chosen;
     const hash = await hashPassword(chosen);
     execute(
       db,
-      `INSERT INTO "user" ("id","name","email","emailVerified","image","createdAt","updatedAt","twoFactorEnabled","platformRole","activeInstitutionId")
-       VALUES (?,?,?,1,NULL,?,?,0,'INSTITUTION_USER',?)`,
-      [userId, params.name.trim(), cleanEmail, params.now, params.now, params.instId],
+      `INSERT INTO "user" ("id","name","email","emailVerified","image","createdAt","updatedAt","twoFactorEnabled","platformRole","activeInstitutionId","loginId","mustChangePassword","mobileNumber","isActive")
+       VALUES (?,?,?,1,NULL,?,?,0,'INSTITUTION_USER',?,?,?,?,1)`,
+      [userId, params.name.trim(), cleanEmail, params.now, params.now, params.instId, loginId, mustChange, params.mobileNumber || ""],
     );
     execute(
       db,
@@ -185,12 +232,20 @@ async function provisionPortalAccount(
        VALUES (?, ?, 'credential', ?, ?, ?, ?)`,
       [uid("acc"), userId, userId, hash, params.now, params.now],
     );
+  } else if (!loginId) {
+    loginId = generateUnique10DigitLoginId(db);
+    execute(db, `UPDATE "user" SET "loginId" = ? WHERE id = ?`, [loginId, userId]);
   }
+
+  const empCode =
+    params.portalRole === "STUDENT" || params.portalRole === "PARENT"
+      ? ""
+      : params.employeeCode?.trim() || `EMP-${String(Math.floor(100 + Math.random() * 899))}`;
 
   execute(
     db,
-    `INSERT OR REPLACE INTO institution_memberships (id, institution_id, user_id, portal_role, office_workspace, department_name, designation, employee_code, can_publish_results, status)
-     VALUES (?,?,?,?,?,?,?,?,?,'ACTIVE')`,
+    `INSERT OR REPLACE INTO institution_memberships (id, institution_id, user_id, portal_role, office_workspace, department_name, designation, employee_code, mobile_number, can_publish_results, status)
+     VALUES (?,?,?,?,?,?,?,?,?,?, 'ACTIVE')`,
     [
       uid("mem"),
       params.instId,
@@ -199,14 +254,13 @@ async function provisionPortalAccount(
       params.portalRole === "OFFICE" ? params.officeWorkspace : "NONE",
       params.departmentName,
       params.designation,
-      params.portalRole === "STUDENT" || params.portalRole === "PARENT"
-        ? ""
-        : `EMP-${String(Math.floor(100 + Math.random() * 899))}`,
+      empCode,
+      params.mobileNumber || "",
       params.canPublishResults ? 1 : 0,
     ],
   );
 
-  return { userId, tempPassword: issuedPassword };
+  return { userId, loginId, tempPassword: issuedPassword };
 }
 
 function attachFeeHeadsToStudent(db: DatabaseSync, instId: string, studentId: string, targetFeeId?: string): number {
@@ -238,8 +292,8 @@ export async function POST(request: Request) {
   if (!ctx) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (ctx.membership.portal_role !== "INSTITUTION_ADMIN") {
-    return NextResponse.json({ error: "Only Institution Admin can modify system configuration." }, { status: 403 });
+  if (ctx.membership.portal_role !== "INSTITUTION_ADMIN" && ctx.membership.portal_role !== "PRINCIPAL") {
+    return NextResponse.json({ error: "Only Institution Admin or Principal may modify system configuration." }, { status: 403 });
   }
   if (!ctx.license.canWrite) {
     return NextResponse.json({ error: ctx.license.message }, { status: 403 });
@@ -265,13 +319,22 @@ export async function POST(request: Request) {
   if (d.action === "SAVE_IDENTITY") {
     cfg.tagline = d.tagline;
     cfg.micrositeEnabled = d.micrositeEnabled;
+    const nextLogoData =
+      typeof d.logoDataUrl === "string" && (d.logoDataUrl === "" || d.logoDataUrl.startsWith("data:image/"))
+        ? d.logoDataUrl
+        : ctx.institution.logo_data_url;
     execute(
       db,
-      `UPDATE institutions SET name = ?, short_code = ?, logo_text = ?, primary_color = ?, accent_color = ?, custom_domain = ?, contact_email = ?, contact_phone = ?, city = ?, state = ?, config_json = ?, updated_at = ? WHERE id = ?`,
+      `UPDATE institutions
+       SET name = ?, short_code = ?, logo_text = ?, logo_data_url = ?, primary_color = ?, accent_color = ?,
+           custom_domain = ?, contact_email = ?, contact_phone = ?, city = ?, state = ?,
+           address = ?, website = ?, principal_name = ?, academic_year = ?, config_json = ?, updated_at = ?
+       WHERE id = ?`,
       [
         d.name,
         d.shortCode.toUpperCase(),
         d.logoText.toUpperCase(),
+        nextLogoData,
         d.primaryColor,
         d.accentColor,
         d.customDomain,
@@ -279,6 +342,10 @@ export async function POST(request: Request) {
         d.contactPhone,
         d.city,
         d.state,
+        d.address,
+        d.website,
+        d.principalName,
+        d.academicYear,
         JSON.stringify(cfg),
         now,
         instId,
@@ -460,9 +527,25 @@ export async function POST(request: Request) {
       officeWorkspace: d.officeWorkspace,
       departmentName: d.departmentName,
       designation: d.designation,
+      employeeCode: d.employeeCode,
+      mobileNumber: d.mobileNumber,
       canPublishResults: d.canPublishResults,
       now,
     });
+    if (d.assignedSectionId && d.assignedSubjectId && (d.portalRole === "TEACHER" || d.portalRole === "HOD")) {
+      execute(
+        db,
+        `INSERT INTO teacher_assignments (id, institution_id, teacher_user_id, section_batch_id, subject_id) VALUES (?,?,?,?,?)`,
+        [uid("ta"), instId, account.userId, d.assignedSectionId, d.assignedSubjectId],
+      );
+      if (d.setAsClassLead) {
+        execute(
+          db,
+          `UPDATE section_batches SET class_lead_user_id = ? WHERE id = ? AND institution_id = ?`,
+          [account.userId, d.assignedSectionId, instId],
+        );
+      }
+    }
     touchInstitution();
     logAudit(db, {
       institutionId: instId,
@@ -470,13 +553,128 @@ export async function POST(request: Request) {
       actorRole: ctx.membership.portal_role,
       action: "ADMIN_ADD_STAFF_USER",
       targetType: "InstitutionMembership",
-      targetId: d.email,
+      targetId: account.loginId || d.email,
     });
     return NextResponse.json({
       ok: true,
       email: d.email.trim().toLowerCase(),
+      loginId: account.loginId,
       tempPassword: account.tempPassword,
       portalRole: d.portalRole,
+    });
+  } else if (d.action === "UPDATE_STAFF_USER") {
+    const mem = queryOne<{ id: string; user_id: string }>(
+      db,
+      `SELECT id, user_id FROM institution_memberships WHERE id = ? AND institution_id = ?`,
+      [d.membershipId, instId],
+    );
+    if (!mem) {
+      return NextResponse.json({ error: "Staff membership not found in your institution." }, { status: 404 });
+    }
+    execute(
+      db,
+      `UPDATE "user" SET name = ?, "mobileNumber" = ?, "updatedAt" = ? WHERE id = ?`,
+      [d.name.trim(), d.mobileNumber, now, mem.user_id],
+    );
+    execute(
+      db,
+      `UPDATE institution_memberships
+       SET portal_role = ?, office_workspace = ?, department_name = ?, designation = ?,
+           employee_code = ?, mobile_number = ?, can_publish_results = ?
+       WHERE id = ? AND institution_id = ?`,
+      [
+        d.portalRole,
+        d.portalRole === "OFFICE" ? d.officeWorkspace : "NONE",
+        d.departmentName,
+        d.designation,
+        d.employeeCode,
+        d.mobileNumber,
+        d.canPublishResults ? 1 : 0,
+        mem.id,
+        instId,
+      ],
+    );
+    touchInstitution();
+    logAudit(db, {
+      institutionId: instId,
+      actorUserId: ctx.userId,
+      actorRole: ctx.membership.portal_role,
+      action: "ADMIN_UPDATE_STAFF_USER",
+      targetType: "InstitutionMembership",
+      targetId: mem.id,
+    });
+  } else if (d.action === "SET_STAFF_STATUS") {
+    const mem = queryOne<{ id: string; user_id: string }>(
+      db,
+      `SELECT id, user_id FROM institution_memberships WHERE user_id = ? AND institution_id = ? LIMIT 1`,
+      [d.userId, instId],
+    );
+    if (!mem) {
+      return NextResponse.json({ error: "User does not belong to your institution." }, { status: 404 });
+    }
+    if (d.userId === ctx.userId && d.status === "INACTIVE") {
+      return NextResponse.json({ error: "You cannot deactivate your own active session." }, { status: 400 });
+    }
+    execute(
+      db,
+      `UPDATE institution_memberships SET status = ? WHERE user_id = ? AND institution_id = ?`,
+      [d.status, d.userId, instId],
+    );
+    const activeElsewhere = queryOne<{ cnt: number }>(
+      db,
+      `SELECT COUNT(*) AS cnt FROM institution_memberships WHERE user_id = ? AND status = 'ACTIVE'`,
+      [d.userId],
+    );
+    const userActiveFlag = d.status === "ACTIVE" || (activeElsewhere?.cnt ?? 0) > 0 ? 1 : 0;
+    execute(db, `UPDATE "user" SET "isActive" = ?, "updatedAt" = ? WHERE id = ?`, [userActiveFlag, now, d.userId]);
+    if (d.status === "INACTIVE") {
+      execute(db, `DELETE FROM "session" WHERE "userId" = ?`, [d.userId]);
+    }
+    touchInstitution();
+    logAudit(db, {
+      institutionId: instId,
+      actorUserId: ctx.userId,
+      actorRole: ctx.membership.portal_role,
+      action: d.status === "INACTIVE" ? "ADMIN_DEACTIVATED_USER" : "ADMIN_REACTIVATED_USER",
+      targetType: "User",
+      targetId: d.userId,
+    });
+  } else if (d.action === "RESET_USER_PASSWORD") {
+    const mem = queryOne<{ user_id: string }>(
+      db,
+      `SELECT user_id FROM institution_memberships WHERE user_id = ? AND institution_id = ? LIMIT 1`,
+      [d.userId, instId],
+    );
+    if (!mem) {
+      return NextResponse.json({ error: "User not found in your institution." }, { status: 404 });
+    }
+    const targetUser = queryOne<{ email: string; loginId: string | null }>(
+      db,
+      `SELECT email, "loginId" FROM "user" WHERE id = ?`,
+      [d.userId],
+    );
+    const nextPass = generate12CharPassword();
+    const nextHash = await hashPassword(nextPass);
+    execute(
+      db,
+      `UPDATE "account" SET "password" = ?, "updatedAt" = ? WHERE "userId" = ? AND "providerId" = 'credential'`,
+      [nextHash, now, d.userId],
+    );
+    execute(db, `UPDATE "user" SET "mustChangePassword" = 1, "updatedAt" = ? WHERE id = ?`, [now, d.userId]);
+    execute(db, `DELETE FROM "session" WHERE "userId" = ?`, [d.userId]);
+    logAudit(db, {
+      institutionId: instId,
+      actorUserId: ctx.userId,
+      actorRole: ctx.membership.portal_role,
+      action: "ADMIN_RESET_PASSWORD",
+      targetType: "User",
+      targetId: d.userId,
+    });
+    return NextResponse.json({
+      ok: true,
+      email: targetUser?.email || "",
+      loginId: targetUser?.loginId || "",
+      tempPassword: nextPass,
     });
   } else if (d.action === "ASSIGN_TEACHER") {
     const existing = queryOne<{ id: string }>(
@@ -503,48 +701,87 @@ export async function POST(request: Request) {
     execute(db, `DELETE FROM teacher_assignments WHERE id = ? AND institution_id = ?`, [d.assignmentId, instId]);
     touchInstitution();
   } else if (d.action === "ADD_STUDENT_WITH_PARENT") {
+    const cleanAdmissionNo =
+      d.admissionNo.trim() || `${ctx.institution.short_code}-${new Date().getFullYear()}-${d.rollNo.trim()}-${Math.floor(10 + Math.random() * 89)}`;
+    const fallbackDomain = `${ctx.institution.slug}.campusflow.in`;
+    const resolvedStudentEmail =
+      d.email.trim().toLowerCase() ||
+      `student.${cleanAdmissionNo.toLowerCase().replace(/[^a-z0-9]/g, "")}.${Date.now()}@${fallbackDomain}`;
+
     let studentUserId: string | null = null;
+    let studentLoginId = "";
     let studentTempPassword: string | null = null;
     if (d.createStudentLogin) {
       const stuAcc = await provisionPortalAccount(db, {
         name: d.fullName,
-        email: d.email,
+        email: resolvedStudentEmail,
         password: d.studentPassword,
         instId,
         portalRole: "STUDENT",
         officeWorkspace: "NONE",
         departmentName: "Academics",
         designation: "Student",
+        mobileNumber: d.phone || d.parentMobile,
         canPublishResults: false,
         now,
       });
       studentUserId = stuAcc.userId;
+      studentLoginId = stuAcc.loginId;
       studentTempPassword = stuAcc.tempPassword;
+    } else {
+      studentLoginId = generateUnique10DigitLoginId(db);
     }
 
     const stuId = uid("stu");
     execute(
       db,
-      `INSERT INTO students (id, institution_id, user_id, admission_no, full_name, email, phone, academic_unit_id, section_batch_id, roll_no, status, medical_notes, gov_id_masked, admission_date)
-       VALUES (?,?,?,?,?,?,?,?,?,?,'ACTIVE','None recorded','XXXX-XXXX-0000',?)`,
-      [stuId, instId, studentUserId, d.admissionNo.trim(), d.fullName.trim(), d.email.trim().toLowerCase(), d.phone, d.academicUnitId, d.sectionBatchId, d.rollNo.trim(), now.slice(0, 10)],
+      `INSERT INTO students (id, institution_id, user_id, admission_no, full_name, email, phone, academic_unit_id, section_batch_id, roll_no, status, medical_notes, gov_id_masked, admission_date, date_of_birth, gender, address, parent_name, parent_mobile, parent_email, login_id)
+       VALUES (?,?,?,?,?,?,?,?,?,?,'ACTIVE','None recorded','XXXX-XXXX-0000',?,?,?,?,?,?,?,?)`,
+      [
+        stuId,
+        instId,
+        studentUserId,
+        cleanAdmissionNo,
+        d.fullName.trim(),
+        resolvedStudentEmail,
+        d.phone || d.parentMobile || "",
+        d.academicUnitId,
+        d.sectionBatchId,
+        d.rollNo.trim(),
+        now.slice(0, 10),
+        d.dateOfBirth,
+        d.gender,
+        d.address,
+        d.parentName,
+        d.parentMobile,
+        d.parentEmail?.trim().toLowerCase() || "",
+        studentLoginId,
+      ],
     );
 
     let parentTempPassword: string | null = null;
-    const cleanParentEmail = d.parentEmail?.trim().toLowerCase() || "";
-    if (cleanParentEmail && d.createParentLogin) {
+    let parentLoginId: string | null = null;
+    const rawParentEmail = d.parentEmail?.trim().toLowerCase() || "";
+    const resolvedParentEmail =
+      rawParentEmail ||
+      (d.parentName.trim() || d.parentMobile.trim()
+        ? `parent.${studentLoginId}@${fallbackDomain}`
+        : "");
+    if (resolvedParentEmail && d.createParentLogin) {
       const parentAcc = await provisionPortalAccount(db, {
         name: d.parentName?.trim() || `${d.fullName.trim()} Guardian`,
-        email: cleanParentEmail,
+        email: resolvedParentEmail,
         password: d.parentPassword,
         instId,
         portalRole: "PARENT",
         officeWorkspace: "NONE",
         departmentName: "Guardian",
         designation: d.relationship || "Guardian",
+        mobileNumber: d.parentMobile,
         canPublishResults: false,
         now,
       });
+      parentLoginId = parentAcc.loginId;
       parentTempPassword = parentAcc.tempPassword;
       execute(
         db,
@@ -566,16 +803,19 @@ export async function POST(request: Request) {
       actorRole: ctx.membership.portal_role,
       action: "ADMIN_ADD_STUDENT",
       targetType: "Student",
-      targetId: d.admissionNo,
-      details: { feeItemsCreated, verifiedGuardianLinked: Boolean(cleanParentEmail && d.createParentLogin) },
+      targetId: cleanAdmissionNo,
+      details: { feeItemsCreated, studentLoginId, parentLoginId, verifiedGuardianLinked: Boolean(resolvedParentEmail && d.createParentLogin) },
     });
 
     return NextResponse.json({
       ok: true,
       studentId: stuId,
-      studentEmail: d.email.trim().toLowerCase(),
+      admissionNo: cleanAdmissionNo,
+      studentLoginId,
+      studentEmail: resolvedStudentEmail,
       studentTempPassword,
-      parentEmail: cleanParentEmail || null,
+      parentLoginId,
+      parentEmail: resolvedParentEmail || null,
       parentTempPassword,
       feeItemsCreated,
     });
@@ -620,9 +860,9 @@ export async function POST(request: Request) {
         const newStuId = uid("stu");
         execute(
           db,
-          `INSERT OR IGNORE INTO students (id, institution_id, user_id, admission_no, full_name, email, phone, academic_unit_id, section_batch_id, roll_no, status, medical_notes, gov_id_masked, admission_date)
-           VALUES (?,?,?,?,?,?,'',?,?,?, 'ACTIVE', 'None', 'XXXX-XXXX-0000', ?)`,
-          [newStuId, instId, stuAcc.userId, r.admissionNo, r.fullName, r.email.toLowerCase(), defaultUnit.id, defaultSection.id, r.rollNo, now.slice(0, 10)],
+          `INSERT OR IGNORE INTO students (id, institution_id, user_id, admission_no, full_name, email, phone, academic_unit_id, section_batch_id, roll_no, status, medical_notes, gov_id_masked, admission_date, login_id)
+           VALUES (?,?,?,?,?,?,'',?,?,?, 'ACTIVE', 'None', 'XXXX-XXXX-0000', ?, ?)`,
+          [newStuId, instId, stuAcc.userId, r.admissionNo, r.fullName, r.email.toLowerCase(), defaultUnit.id, defaultSection.id, r.rollNo, now.slice(0, 10), stuAcc.loginId],
         );
         const insertedRow = queryOne<{ id: string }>(
           db,

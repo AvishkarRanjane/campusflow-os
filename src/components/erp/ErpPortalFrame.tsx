@@ -27,6 +27,15 @@ export function ErpPortalFrame({
       portalSubtitle={portalSubtitle}
       brandName={ctx.institution.name}
       brandColor={ctx.institution.primary_color || "#0F4C5C"}
+      logoText={ctx.institution.logo_text || "CF"}
+      logoDataUrl={ctx.institution.logo_data_url || ""}
+      institutionMeta={
+        ctx.institution.institution_code
+          ? `AY ${ctx.institution.academic_year || "2026-27"} • ${ctx.institution.institution_code}`
+          : portalTitle
+      }
+      mustChangePassword={ctx.mustChangePassword}
+      loginId={ctx.loginId}
       modeBadge={ctx.modeVocab.modeLabel}
       userName={ctx.userName}
       userRoleLabel={

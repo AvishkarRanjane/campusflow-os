@@ -23,6 +23,42 @@ export function applySchema(db: DatabaseSync): void {
   const schemaPath = path.join(/*turbopackIgnore: true*/ process.cwd(), "src", "db", "schema.sql");
   const ddl = fs.existsSync(schemaPath) ? fs.readFileSync(schemaPath, "utf8") : SCHEMA_DDL;
   db.exec(ddl);
+  migrateSchemaColumns(db);
+}
+
+function migrateSchemaColumns(db: DatabaseSync): void {
+  const hasColumn = (table: string, col: string) => {
+    const cols = db.prepare(`PRAGMA table_info("${table}")`).all() as Array<{ name: string }>;
+    return cols.some((c) => c.name === col);
+  };
+  const addIfMissing = (table: string, col: string, ddlCol: string) => {
+    if (!hasColumn(table, col)) {
+      db.exec(`ALTER TABLE "${table}" ADD COLUMN ${ddlCol};`);
+    }
+  };
+
+  addIfMissing("user", "loginId", `"loginId" TEXT`);
+  addIfMissing("user", "mustChangePassword", `"mustChangePassword" INTEGER NOT NULL DEFAULT 0`);
+  addIfMissing("user", "mobileNumber", `"mobileNumber" TEXT NOT NULL DEFAULT ''`);
+  addIfMissing("user", "isActive", `"isActive" INTEGER NOT NULL DEFAULT 1`);
+  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS "idx_user_loginId" ON "user"("loginId") WHERE "loginId" IS NOT NULL;`);
+
+  addIfMissing("institutions", "address", `address TEXT NOT NULL DEFAULT ''`);
+  addIfMissing("institutions", "website", `website TEXT NOT NULL DEFAULT ''`);
+  addIfMissing("institutions", "principal_name", `principal_name TEXT NOT NULL DEFAULT ''`);
+  addIfMissing("institutions", "academic_year", `academic_year TEXT NOT NULL DEFAULT '2026-27'`);
+  addIfMissing("institutions", "logo_data_url", `logo_data_url TEXT NOT NULL DEFAULT ''`);
+  addIfMissing("institutions", "institution_code", `institution_code TEXT NOT NULL DEFAULT ''`);
+
+  addIfMissing("institution_memberships", "mobile_number", `mobile_number TEXT NOT NULL DEFAULT ''`);
+
+  addIfMissing("students", "date_of_birth", `date_of_birth TEXT NOT NULL DEFAULT ''`);
+  addIfMissing("students", "gender", `gender TEXT NOT NULL DEFAULT ''`);
+  addIfMissing("students", "address", `address TEXT NOT NULL DEFAULT ''`);
+  addIfMissing("students", "parent_name", `parent_name TEXT NOT NULL DEFAULT ''`);
+  addIfMissing("students", "parent_mobile", `parent_mobile TEXT NOT NULL DEFAULT ''`);
+  addIfMissing("students", "parent_email", `parent_email TEXT NOT NULL DEFAULT ''`);
+  addIfMissing("students", "login_id", `login_id TEXT NOT NULL DEFAULT ''`);
 }
 
 export function getDb(): DatabaseSync {

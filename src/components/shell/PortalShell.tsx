@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -33,6 +34,11 @@ export function PortalShell({
   portalSubtitle,
   brandName = "CampusFlow OS",
   brandColor = "#0F4C5C",
+  logoText = "CF",
+  logoDataUrl = "",
+  institutionMeta = "",
+  mustChangePassword = false,
+  loginId = null,
   modeBadge,
   userName,
   userRoleLabel,
@@ -50,6 +56,11 @@ export function PortalShell({
   portalSubtitle: string;
   brandName?: string;
   brandColor?: string;
+  logoText?: string;
+  logoDataUrl?: string;
+  institutionMeta?: string;
+  mustChangePassword?: boolean;
+  loginId?: string | null;
   modeBadge?: string;
   userName: string;
   userRoleLabel: string;
@@ -69,6 +80,12 @@ export function PortalShell({
   const [searchOpen, setSearchOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [pwdOpen, setPwdOpen] = useState(false);
+  const [curPwd, setCurPwd] = useState("");
+  const [newPwd, setNewPwd] = useState("");
+  const [pwdMsg, setPwdMsg] = useState("");
+  const [pwdErr, setPwdErr] = useState("");
+  const [pwdDismissed, setPwdDismissed] = useState(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -93,19 +110,51 @@ export function PortalShell({
     router.refresh();
   };
 
+  const handlePasswordChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwdErr("");
+    setPwdMsg("");
+    const res = await fetch("/api/auth/change-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ currentPassword: curPwd, newPassword: newPwd }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setPwdErr(json.error || "Unable to update password.");
+      return;
+    }
+    setPwdMsg("Password updated securely.");
+    setCurPwd("");
+    setNewPwd("");
+    setPwdDismissed(true);
+    router.refresh();
+  };
+
   const sidebarContent = (
     <div className="flex h-full flex-col justify-between bg-white">
       <div>
         <div className="flex h-16 items-center gap-2.5 border-b border-[var(--border)] px-4">
-          <div
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white"
-            style={{ backgroundColor: brandColor }}
-          >
-            CF
-          </div>
+          {logoDataUrl ? (
+            <Image
+              unoptimized
+              src={logoDataUrl}
+              alt={brandName}
+              width={36}
+              height={36}
+              className="h-9 w-9 shrink-0 rounded-lg border border-[var(--border)] bg-white object-cover"
+            />
+          ) : (
+            <div
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white"
+              style={{ backgroundColor: brandColor }}
+            >
+              {logoText || "CF"}
+            </div>
+          )}
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold text-[var(--foreground)]">{brandName}</div>
-            <div className="truncate text-[11px] text-[var(--muted-foreground)]">{portalTitle}</div>
+            <div className="truncate text-[11px] text-[var(--muted-foreground)]">{institutionMeta || portalTitle}</div>
           </div>
         </div>
 
@@ -156,13 +205,27 @@ export function PortalShell({
         <div className="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5">
           <div className="font-semibold text-[var(--foreground)] truncate">{userName}</div>
           <div className="mt-0.5 text-[11px] text-[var(--muted-foreground)] truncate">{userRoleLabel}</div>
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-[var(--border)] bg-white py-1.5 text-[11px] font-medium hover:bg-[var(--muted)]"
-          >
-            <LogOut className="h-3.5 w-3.5" /> Sign Out
-          </button>
+          {loginId && (
+            <div className="mt-0.5 font-mono text-[10px] text-[var(--muted-foreground)] truncate">
+              ID: {loginId}
+            </div>
+          )}
+          <div className="mt-2 flex gap-1.5">
+            <button
+              type="button"
+              onClick={() => setPwdOpen((v) => !v)}
+              className="inline-flex flex-1 items-center justify-center rounded-md border border-[var(--border)] bg-white py-1.5 text-[11px] font-medium hover:bg-[var(--muted)]"
+            >
+              Password
+            </button>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-[var(--border)] bg-white py-1.5 text-[11px] font-medium hover:bg-[var(--muted)]"
+            >
+              <LogOut className="h-3 w-3" /> Sign Out
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -296,7 +359,55 @@ export function PortalShell({
         )}
 
         {/* Main Page Content */}
-        <main className="flex-1 p-4 sm:p-6">{children}</main>
+        <main className="flex-1 space-y-4 p-4 sm:p-6">
+          {((mustChangePassword && !pwdDismissed) || pwdOpen || pwdMsg) && (
+            <div className="rounded-xl border border-[#F59E0B] bg-[#FFFBEB] p-3.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="font-semibold text-[#92400E]">
+                    {pwdMsg || "First-Time Security Reminder: Please change your temporary initial password."}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPwdOpen((v) => !v)}
+                  className="rounded-md bg-[#92400E] px-2.5 py-1 text-[11px] font-semibold text-white"
+                >
+                  {pwdOpen ? "Close" : "Change Password"}
+                </button>
+              </div>
+              {pwdOpen && (
+                <form onSubmit={handlePasswordChange} className="mt-3 grid gap-2 sm:grid-cols-3">
+                  <input
+                    required
+                    type="password"
+                    value={curPwd}
+                    onChange={(e) => setCurPwd(e.target.value)}
+                    placeholder="Current temporary password"
+                    className="rounded-lg border border-[var(--border)] bg-white px-2.5 py-1.5 text-xs"
+                  />
+                  <input
+                    required
+                    minLength={8}
+                    type="password"
+                    value={newPwd}
+                    onChange={(e) => setNewPwd(e.target.value)}
+                    placeholder="New password (min 8 chars)"
+                    className="rounded-lg border border-[var(--border)] bg-white px-2.5 py-1.5 text-xs"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-lg bg-[var(--primary)] px-3 py-1.5 text-xs font-semibold text-white"
+                  >
+                    Save New Password
+                  </button>
+                  {pwdErr && <div className="sm:col-span-3 text-[#B91C1C] font-medium">{pwdErr}</div>}
+                </form>
+              )}
+            </div>
+          )}
+          {children}
+        </main>
 
         {/* Status Footer */}
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] bg-white px-4 py-2.5 text-[11px] text-[var(--muted-foreground)] sm:px-6">

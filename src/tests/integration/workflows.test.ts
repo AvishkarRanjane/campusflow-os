@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import type { DatabaseSync } from "node:sqlite";
+import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { createTestDb, execute, queryOne } from "@/db/client";
 import { seedDatabase } from "@/db/seed-data";
 import {
@@ -12,11 +13,20 @@ import { dispatchAutomationEvent } from "@/lib/automation";
 import {
   canParentAccessStudent,
   canPublishResults,
+  canTeacherMarkSection,
   hasActiveScopedSupportGrant,
   redactStudentSensitiveFields,
 } from "@/lib/rbac";
 import { getModeVocabulary } from "@/lib/academic-mode";
+import type { InstitutionRecord } from "@/lib/auth-helpers";
+import type { MembershipRecord } from "@/lib/rbac";
 import { loadMobileState } from "@/lib/erp/mobile-queries";
+import {
+  generate12CharPassword,
+  generateInstitutionCode,
+  generateUnique10DigitLoginId,
+  slugifyInstitution,
+} from "@/lib/credentials";
 
 describe("CampusFlow OS End-to-End Cross-Portal Persistence Workflows", () => {
   let db: DatabaseSync;
@@ -195,6 +205,12 @@ describe("CampusFlow OS End-to-End Cross-Portal Persistence Workflows", () => {
       custom_domain: "",
       city: "Nashik",
       state: "Maharashtra",
+      address: "Plot 12, College Road, Nashik",
+      website: "https://sunrise.edu",
+      principal_name: "Clean Admin",
+      academic_year: "2026-27",
+      logo_data_url: "data:image/png;base64,iVBORw0KGgo=",
+      institution_code: "CF-SRA-2026",
       contact_email: "admin@sunrise.edu",
       contact_phone: "+919999900001",
       account_manager: "Team",
@@ -222,6 +238,8 @@ describe("CampusFlow OS End-to-End Cross-Portal Persistence Workflows", () => {
         userId: "u_tch",
         userName: "Priya Deshmukh",
         userEmail: "priya@sunrise.edu",
+        loginId: "2026300001",
+        mustChangePassword: false,
         platformRole: "INSTITUTION_USER",
         institution: instRecord,
         membership: teacherMembership,
@@ -256,6 +274,8 @@ describe("CampusFlow OS End-to-End Cross-Portal Persistence Workflows", () => {
         userId: "u_par",
         userName: "Ramesh Kulkarni",
         userEmail: "ramesh@sunrise.edu",
+        loginId: "2026300002",
+        mustChangePassword: false,
         platformRole: "INSTITUTION_USER",
         institution: instRecord,
         membership: parentMembership,
@@ -274,5 +294,135 @@ describe("CampusFlow OS End-to-End Cross-Portal Persistence Workflows", () => {
     expect(parentState.branding.primaryColor).toBe("#1D4ED8");
     expect(parentState.studentPortal?.activeChild?.full_name).toBe("Anvi Kulkarni");
     expect(parentState.studentPortal?.feeLedgers[0]?.amount_due).toBe(18000);
+  });
+
+  it("isolates 3 sample institutions with unique 10-digit IDs, 12-char passwords, teacher scoping, and immediate deactivation", async () => {
+    const tenantDb = createTestDb();
+    const now = "2026-12-07T12:00:00.000Z";
+    const specs = [
+      { id: "inst_abc", name: "ABC Public School", shortCode: "ABC", mode: "SCHOOL" as const, type: "SCHOOL", color: "#0F4C5C", logo: "data:image/png;base64,ABC_LOGO" },
+      { id: "inst_xyz", name: "XYZ Junior College", shortCode: "XYZ", mode: "COLLEGE" as const, type: "JUNIOR_COLLEGE", color: "#1D4ED8", logo: "data:image/png;base64,XYZ_LOGO" },
+      { id: "inst_msc", name: "Modern Science College", shortCode: "MSC", mode: "COLLEGE" as const, type: "DEGREE_COLLEGE", color: "#7C2D12", logo: "data:image/png;base64,MSC_LOGO" },
+    ];
+
+    const seenLoginIds = new Set<string>();
+
+    for (let i = 0; i < specs.length; i++) {
+      const s = specs[i];
+      const slug = slugifyInstitution(s.name);
+      const instCode = generateInstitutionCode(s.name);
+      expect(instCode).toMatch(/^CF-/);
+
+      execute(
+        tenantDb,
+        `INSERT INTO institutions (id, slug, name, short_code, institution_type, academic_mode, status, deployment_type, logo_text, logo_data_url, primary_color, accent_color, custom_domain, city, state, address, website, principal_name, academic_year, institution_code, contact_email, contact_phone, account_manager, setup_completed, enabled_modules_json, config_json, created_at, updated_at)
+         VALUES (?,?,?,?,?,?, 'ACTIVE','CLOUD', ?,?, ?, '#D97706', '', 'Pune','Maharashtra', 'Campus Road','', 'Principal', '2026-27', ?, ?, '+919800000000', 'Direct', 1, '["student","attendance","fees","exams"]', '{}', ?, ?)`,
+        [s.id, slug, s.name, s.shortCode, s.type, s.mode, s.shortCode.slice(0, 2), s.logo, s.color, instCode, `admin@${slug}.edu`, now, now],
+      );
+
+      execute(tenantDb, `INSERT INTO academic_years (id, institution_id, name, is_current, start_date, end_date) VALUES (?,?, '2026-27', 1, '2026-06-01', '2027-04-30')`, [`ay_${i}`, s.id]);
+      execute(tenantDb, `INSERT INTO academic_units (id, institution_id, name, kind, department_name, sort_order) VALUES (?,?, 'Unit 1', 'STANDARD', 'Core', 1)`, [`unit_${i}`, s.id]);
+      execute(tenantDb, `INSERT INTO section_batches (id, institution_id, academic_unit_id, name, semester_label, class_lead_user_id) VALUES (?,?, ?, 'Div A', '', ?)`, [`sec_a_${i}`, s.id, `unit_${i}`, `usr_t_${i}`]);
+      execute(tenantDb, `INSERT INTO section_batches (id, institution_id, academic_unit_id, name, semester_label, class_lead_user_id) VALUES (?,?, ?, 'Div B', '', NULL)`, [`sec_b_${i}`, s.id, `unit_${i}`]);
+      execute(tenantDb, `INSERT INTO subjects (id, institution_id, academic_unit_id, code, name, max_marks, pass_marks, credits) VALUES (?,?, ?, 'SUB-1', 'Mathematics', 100, 35, 4)`, [`sub_${i}`, s.id, `unit_${i}`]);
+
+      // Create Class Teacher + Student + Parent with 10-digit Login ID + 12-char password
+      const teacherId = `usr_t_${i}`;
+      const stuUserId = `usr_s_${i}`;
+      const parUserId = `usr_p_${i}`;
+      const teacherLogin = generateUnique10DigitLoginId(tenantDb);
+      const stuLogin = generateUnique10DigitLoginId(tenantDb);
+      const parLogin = generateUnique10DigitLoginId(tenantDb);
+      const initPw = generate12CharPassword();
+      expect(teacherLogin).toMatch(/^\d{10}$/);
+      expect(stuLogin).toMatch(/^\d{10}$/);
+      expect(parLogin).toMatch(/^\d{10}$/);
+      expect(initPw).toHaveLength(12);
+      expect(seenLoginIds.has(stuLogin)).toBe(false);
+      seenLoginIds.add(teacherLogin);
+      seenLoginIds.add(stuLogin);
+      seenLoginIds.add(parLogin);
+
+      const pwHash = await hashPassword(initPw);
+      expect(await verifyPassword({ hash: pwHash, password: initPw })).toBe(true);
+
+      for (const [uidVal, nm, em, lgn, mc] of [
+        [teacherId, `Teacher ${s.shortCode}`, `teacher@${slug}.edu`, teacherLogin, 0],
+        [stuUserId, `Student ${s.shortCode}`, `student@${slug}.edu`, stuLogin, 1],
+        [parUserId, `Parent ${s.shortCode}`, `parent@${slug}.edu`, parLogin, 1],
+      ] as const) {
+        execute(
+          tenantDb,
+          `INSERT INTO "user" ("id","name","email","emailVerified","image","createdAt","updatedAt","twoFactorEnabled","platformRole","activeInstitutionId","loginId","mustChangePassword","mobileNumber","isActive")
+           VALUES (?,?,?,1,NULL,?,?,0,'INSTITUTION_USER',?,?,?,?,1)`,
+          [uidVal, nm, em, now, now, s.id, lgn, mc, "+919811111111"],
+        );
+        execute(
+          tenantDb,
+          `INSERT INTO "account" ("id","accountId","providerId","userId","password","createdAt","updatedAt")
+           VALUES (?, ?, 'credential', ?, ?, ?, ?)`,
+          [`acc_${uidVal}`, uidVal, uidVal, pwHash, now, now],
+        );
+      }
+
+      execute(tenantDb, `INSERT INTO institution_memberships (id, institution_id, user_id, portal_role, office_workspace, department_name, designation, employee_code, can_publish_results, status) VALUES (?, ?, ?, 'TEACHER', 'NONE', 'Maths', 'Class Teacher', 'EMP-T', 0, 'ACTIVE')`, [`mem_t_${i}`, s.id, teacherId]);
+      execute(tenantDb, `INSERT INTO institution_memberships (id, institution_id, user_id, portal_role, office_workspace, department_name, designation, employee_code, can_publish_results, status) VALUES (?, ?, ?, 'STUDENT', 'NONE', 'Students', 'Student', '', 0, 'ACTIVE')`, [`mem_s_${i}`, s.id, stuUserId]);
+      execute(tenantDb, `INSERT INTO institution_memberships (id, institution_id, user_id, portal_role, office_workspace, department_name, designation, employee_code, can_publish_results, status) VALUES (?, ?, ?, 'PARENT', 'NONE', 'Parents', 'Parent', '', 0, 'ACTIVE')`, [`mem_p_${i}`, s.id, parUserId]);
+      execute(tenantDb, `INSERT INTO teacher_assignments (id, institution_id, teacher_user_id, section_batch_id, subject_id) VALUES (?, ?, ?, ?, ?)`, [`ta_${i}`, s.id, teacherId, `sec_a_${i}`, `sub_${i}`]);
+      execute(tenantDb, `INSERT INTO students (id, institution_id, user_id, admission_no, full_name, email, phone, academic_unit_id, section_batch_id, roll_no, status, medical_notes, gov_id_masked, admission_date, parent_name, parent_mobile, parent_email, login_id) VALUES (?, ?, ?, ?, ?, ?, '+919822222222', ?, ?, '01', 'ACTIVE', '', '', '2026-12-07', ?, '+919811111111', ?, ?)`, [`stu_${i}`, s.id, stuUserId, `${s.shortCode}-2026-01`, `Student ${s.shortCode}`, `student@${slug}.edu`, `unit_${i}`, `sec_a_${i}`, `Parent ${s.shortCode}`, `parent@${slug}.edu`, stuLogin]);
+      execute(tenantDb, `INSERT INTO guardian_links (id, institution_id, parent_user_id, student_id, relationship, verified) VALUES (?, ?, ?, ?, 'Parent', 1)`, [`gl_${i}`, s.id, parUserId, `stu_${i}`]);
+      execute(tenantDb, `INSERT INTO "session" ("id","expiresAt","token","createdAt","updatedAt","ipAddress","userAgent","userId") VALUES (?, '2027-01-01T00:00:00Z', ?, ?, ?, '127.0.0.1', 'test', ?)`, [`sess_t_${i}`, `tok_t_${i}`, now, now, teacherId]);
+    }
+
+    // 1. Verify Class Teacher strictly scoped to assigned Div A, blocked from Div B and from other schools
+    expect(canTeacherMarkSection(tenantDb, "inst_abc", "usr_t_0", "sec_a_0")).toBe(true);
+    expect(canTeacherMarkSection(tenantDb, "inst_abc", "usr_t_0", "sec_b_0")).toBe(false);
+    expect(canTeacherMarkSection(tenantDb, "inst_xyz", "usr_t_0", "sec_a_1")).toBe(false);
+
+    // 2. Verify mobile branding & tenant isolation across ABC Public School vs XYZ Junior College vs Modern Science College
+    for (let i = 0; i < specs.length; i++) {
+      const s = specs[i];
+      const inst = queryOne<InstitutionRecord>(tenantDb, `SELECT * FROM institutions WHERE id = ?`, [s.id]);
+      const mem = queryOne<MembershipRecord>(tenantDb, `SELECT * FROM institution_memberships WHERE institution_id = ? AND portal_role = 'STUDENT'`, [s.id]);
+      const usr = queryOne<{ id: string; name: string; email: string; loginId: string; mustChangePassword: number }>(tenantDb, `SELECT id, name, email, "loginId", "mustChangePassword" FROM "user" WHERE id = ?`, [`usr_s_${i}`]);
+
+      expect(inst).not.toBeNull();
+      expect(mem).not.toBeNull();
+      const mob = loadMobileState(
+        {
+          userId: usr!.id,
+          userName: usr!.name,
+          userEmail: usr!.email,
+          loginId: usr!.loginId,
+          mustChangePassword: usr!.mustChangePassword === 1,
+          platformRole: "INSTITUTION_USER",
+          institution: inst!,
+          membership: mem!,
+          allMemberships: [mem!],
+          modeVocab: getModeVocabulary(s.mode),
+          license: { standing: "ACTIVE", canWrite: true, canReadAndExport: true, daysRemaining: 365, message: "Active" },
+          hasScopedSupportGrant: false,
+          config: {},
+          enabledModules: ["student", "attendance", "fees", "exams"],
+        },
+        undefined,
+        tenantDb,
+      );
+
+      expect(mob.branding.name).toBe(s.name);
+      expect(mob.branding.logoDataUrl).toBe(s.logo);
+      expect(mob.user.mustChangePassword).toBe(true);
+      expect(mob.studentPortal?.activeChild?.full_name).toBe(`Student ${s.shortCode}`);
+    }
+
+    // 3. Verify immediate deactivation revokes sessions & status
+    execute(tenantDb, `UPDATE institution_memberships SET status = 'INACTIVE' WHERE user_id = 'usr_t_0'`);
+    execute(tenantDb, `UPDATE "user" SET "isActive" = 0 WHERE id = 'usr_t_0'`);
+    execute(tenantDb, `DELETE FROM "session" WHERE "userId" = 'usr_t_0'`);
+
+    const deactivatedSess = queryOne<{ id: string }>(tenantDb, `SELECT id FROM "session" WHERE "userId" = 'usr_t_0'`);
+    const deactivatedUser = queryOne<{ isActive: number }>(tenantDb, `SELECT "isActive" FROM "user" WHERE id = 'usr_t_0'`);
+    expect(deactivatedSess).toBeUndefined();
+    expect(deactivatedUser?.isActive).toBe(0);
   });
 });

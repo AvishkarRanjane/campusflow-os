@@ -3,7 +3,11 @@ import { connection } from "next/server";
 import { getDb, queryOne } from "@/db/client";
 import { ensureSeeded } from "@/db/ensure-seeded";
 import { isDemoQuickLoginEnabled } from "@/lib/demo-auth";
-import { PortalLoginForm, type DemoAccountPreset } from "@/components/auth/PortalLoginForm";
+import {
+  PortalLoginForm,
+  type DemoAccountPreset,
+  type InstitutionLoginBranding,
+} from "@/components/auth/PortalLoginForm";
 
 const ERP_PRESETS: DemoAccountPreset[] = [
   { label: "Institution Super Admin", roleTag: "Portal 06 • Setup & Studio (School)", email: "admin@greenwood.edu.in" },
@@ -22,27 +26,53 @@ const ERP_PRESETS: DemoAccountPreset[] = [
   { label: "College Student (Rohan Hegde)", roleTag: "Portal 01 • B.Tech Sem 4", email: "student.rohan@aurelia.edu.in" },
 ];
 
-async function ErpLoginContent() {
+async function ErpLoginContent({
+  searchParams,
+}: {
+  searchParams: Promise<{ inst?: string }>;
+}) {
   await connection();
   await ensureSeeded();
 
   const db = getDb();
+  const sp = await searchParams;
+  const instParam = sp.inst?.trim() || "";
+
+  const instBranding = instParam
+    ? queryOne<InstitutionLoginBranding>(
+        db,
+        `SELECT slug, name, logo_text, logo_data_url, primary_color, accent_color, academic_mode,
+                institution_code, academic_year, principal_name, city, state, address
+         FROM institutions WHERE (slug = ? OR id = ?) AND status != 'SUSPENDED' LIMIT 1`,
+        [instParam, instParam],
+      ) ?? null
+    : null;
+
   const showPresets =
     process.env.CAMPUSFLOW_CLEAN_INSTALL !== "true" &&
     isDemoQuickLoginEnabled() &&
+    !instBranding &&
     (queryOne<{ cnt: number }>(db, `SELECT COUNT(*) AS cnt FROM institutions WHERE id = 'inst_greenwood'`)?.cnt ?? 0) > 0;
 
   return (
     <PortalLoginForm
       title="CampusFlow OS Institutional Login"
-      subtitle="Common institutional login engine — automatically routes each user to their role-scoped dashboard and departmental workspace."
+      subtitle="Enter your 10-digit Login ID or official email — CampusFlow automatically identifies your school or college and role."
       redirectTo="/app"
+      setupHref="/install"
+      useCentralAuth
+      channel="DESKTOP"
+      institutionBranding={instBranding}
       presets={showPresets ? ERP_PRESETS : []}
     />
   );
 }
 
-export default function ErpLoginPage() {
+export default function ErpLoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ inst?: string }>;
+}) {
   return (
     <Suspense
       fallback={
@@ -51,7 +81,7 @@ export default function ErpLoginPage() {
         </div>
       }
     >
-      <ErpLoginContent />
+      <ErpLoginContent searchParams={searchParams} />
     </Suspense>
   );
 }

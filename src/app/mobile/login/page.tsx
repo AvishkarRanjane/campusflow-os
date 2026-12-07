@@ -26,9 +26,11 @@ async function MobileLoginContent() {
 
   return (
     <PortalLoginForm
-      title="CampusFlow Mobile App Sign-In"
-      subtitle="Live-synced mobile companion for Teachers, Students, Parents, Office Desks, and Principals — reflects every Admin Studio change automatically."
+      title="CampusFlow Mobile Sign-In"
+      subtitle="Enter your 10-digit Login ID and 12-character Password — your school or college branding loads automatically."
       redirectTo="/mobile"
+      useCentralAuth
+      channel="MOBILE"
       presets={hasDemoSchool ? MOBILE_PRESETS : []}
     />
   );

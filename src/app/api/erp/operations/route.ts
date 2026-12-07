@@ -164,6 +164,31 @@ const opSchema = z.discriminatedUnion("op", [
     reason: z.string().min(5),
     hours: z.number().int().min(1).max(24).default(2),
   }),
+  z.object({
+    op: z.literal("ADD_STUDY_MATERIAL"),
+    sectionBatchId: z.string(),
+    subjectId: z.string(),
+    title: z.string().min(2),
+    topicName: z.string().optional().default(""),
+    resourceUrl: z.string().optional().default(""),
+    summary: z.string().min(2),
+  }),
+  z.object({
+    op: z.literal("ADD_TIMETABLE_SLOT"),
+    sectionBatchId: z.string(),
+    subjectId: z.string(),
+    dayOfWeek: z.string().min(3),
+    startTime: z.string().min(3),
+    endTime: z.string().min(3),
+    roomLabel: z.string().optional().default(""),
+  }),
+  z.object({
+    op: z.literal("SEND_PARENT_MESSAGE"),
+    studentId: z.string(),
+    recipientUserId: z.string(),
+    subject: z.string().min(2),
+    body: z.string().min(2),
+  }),
 ]);
 
 export async function POST(request: Request) {
@@ -624,6 +649,62 @@ export async function POST(request: Request) {
       details: { reason: d.reason, expiresAt },
     });
     return NextResponse.json({ ok: true, expiresAt });
+  }
+
+  if (d.op === "ADD_STUDY_MATERIAL") {
+    const allowed = role === "PRINCIPAL" || role === "HOD" || role === "INSTITUTION_ADMIN" ||
+      (role === "TEACHER" && canTeacherMarkSection(db, instId, ctx.userId, d.sectionBatchId));
+    if (!allowed) {
+      return NextResponse.json({ error: "Forbidden: Not assigned to this class/section." }, { status: 403 });
+    }
+    execute(
+      db,
+      `INSERT INTO study_materials (id, institution_id, section_batch_id, subject_id, teacher_user_id, title, topic_name, resource_url, summary, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?)`,
+      [uid("mat"), instId, d.sectionBatchId, d.subjectId, ctx.userId, d.title, d.topicName, d.resourceUrl, d.summary, now],
+    );
+    execute(db, `UPDATE institutions SET updated_at = ? WHERE id = ?`, [now, instId]);
+    return NextResponse.json({ ok: true }, { status: 201 });
+  }
+
+  if (d.op === "ADD_TIMETABLE_SLOT") {
+    const allowed = role === "PRINCIPAL" || role === "HOD" || role === "INSTITUTION_ADMIN" ||
+      (role === "TEACHER" && canTeacherMarkSection(db, instId, ctx.userId, d.sectionBatchId));
+    if (!allowed) {
+      return NextResponse.json({ error: "Forbidden: Class timetable authorization required." }, { status: 403 });
+    }
+    execute(
+      db,
+      `INSERT INTO timetable_slots (id, institution_id, section_batch_id, subject_id, teacher_user_id, day_of_week, start_time, end_time, room_label)
+       VALUES (?,?,?,?,?,?,?,?,?)`,
+      [uid("tt"), instId, d.sectionBatchId, d.subjectId, ctx.userId, d.dayOfWeek, d.startTime, d.endTime, d.roomLabel],
+    );
+    execute(db, `UPDATE institutions SET updated_at = ? WHERE id = ?`, [now, instId]);
+    return NextResponse.json({ ok: true }, { status: 201 });
+  }
+
+  if (d.op === "SEND_PARENT_MESSAGE") {
+    if (role === "PARENT" && !canParentAccessStudent(db, instId, ctx.userId, d.studentId)) {
+      return NextResponse.json({ error: "Forbidden: Verified guardian link required." }, { status: 403 });
+    }
+    const stu = queryOne<{ section_batch_id: string }>(
+      db,
+      `SELECT section_batch_id FROM students WHERE id = ? AND institution_id = ?`,
+      [d.studentId, instId],
+    );
+    if (!stu) {
+      return NextResponse.json({ error: "Student not found in your institution." }, { status: 404 });
+    }
+    if (role === "TEACHER" && !canTeacherMarkSection(db, instId, ctx.userId, stu.section_batch_id)) {
+      return NextResponse.json({ error: "Forbidden: Teacher not assigned to this student's class." }, { status: 403 });
+    }
+    execute(
+      db,
+      `INSERT INTO parent_messages (id, institution_id, student_id, sender_user_id, recipient_user_id, sender_role, subject, body, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?)`,
+      [uid("pm"), instId, d.studentId, ctx.userId, d.recipientUserId, role, d.subject, d.body, now],
+    );
+    return NextResponse.json({ ok: true }, { status: 201 });
   }
 
   return NextResponse.json({ error: "Unsupported operation." }, { status: 400 });

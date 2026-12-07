@@ -1,4 +1,6 @@
 import React from "react";
+import Image from "next/image";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getDb, queryAll } from "@/db/client";
 import { getErpContext } from "@/lib/auth-helpers";
@@ -37,6 +39,48 @@ export default async function LeadershipPortalPage() {
 
   return (
     <div className="space-y-6">
+      <div
+        className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--border)] bg-white p-4"
+        style={{ borderLeftWidth: "5px", borderLeftColor: ctx.institution.primary_color || "#0F4C5C" }}
+      >
+        <div className="flex items-center gap-3">
+          {ctx.institution.logo_data_url ? (
+            <Image
+              unoptimized
+              src={ctx.institution.logo_data_url}
+              alt={ctx.institution.name}
+              width={48}
+              height={48}
+              className="h-12 w-12 rounded-lg border border-[var(--border)] bg-white object-cover"
+            />
+          ) : (
+            <div
+              className="flex h-12 w-12 items-center justify-center rounded-lg text-sm font-bold text-white"
+              style={{ backgroundColor: ctx.institution.primary_color || "#0F4C5C" }}
+            >
+              {ctx.institution.logo_text || "CF"}
+            </div>
+          )}
+          <div>
+            <h2 className="font-display text-lg font-bold">{ctx.institution.name}</h2>
+            <p className="text-xs text-[var(--muted-foreground)]">
+              {ctx.institution.institution_code ? `${ctx.institution.institution_code} • ` : ""}
+              AY {ctx.institution.academic_year || "2026-27"}
+              {ctx.institution.address ? ` • ${ctx.institution.address}` : ""}
+            </p>
+          </div>
+        </div>
+        {ctx.membership.portal_role === "PRINCIPAL" && (
+          <Link
+            href="/app/institution-admin/studio"
+            className="rounded-lg px-3.5 py-2 text-xs font-semibold text-white"
+            style={{ backgroundColor: ctx.institution.primary_color || "#0F4C5C" }}
+          >
+            Manage Staff, Students &amp; Settings -&gt;
+          </Link>
+        )}
+      </div>
+
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiTile label="Total Students" value={students.length} hint={ctx.modeVocab.modeLabel} />
         <KpiTile label="Academic Faculty" value={faculty.length} hint={`Role scope: ${ctx.membership.portal_role}`} />

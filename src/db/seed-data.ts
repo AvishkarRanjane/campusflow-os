@@ -41,12 +41,14 @@ export async function seedDatabase(db: DatabaseSync): Promise<{ seeded: boolean 
     activeInstitutionId: string | null,
     passwordHash: string,
     twoFactorEnabled = 0,
+    loginId: string | null = null,
+    mobileNumber = "",
   ) => {
     execute(
       db,
-      `INSERT OR IGNORE INTO "user" ("id","name","email","emailVerified","image","createdAt","updatedAt","twoFactorEnabled","platformRole","activeInstitutionId")
-       VALUES (?,?,?,?,NULL,?,?,?,?,?)`,
-      [id, name, email, 1, now, now, twoFactorEnabled, platformRole, activeInstitutionId],
+      `INSERT OR IGNORE INTO "user" ("id","name","email","emailVerified","image","createdAt","updatedAt","twoFactorEnabled","platformRole","activeInstitutionId","loginId","mustChangePassword","mobileNumber","isActive")
+       VALUES (?,?,?,?,NULL,?,?,?,?,?,?,0,?,1)`,
+      [id, name, email, 1, now, now, twoFactorEnabled, platformRole, activeInstitutionId, loginId, mobileNumber],
     );
     execute(
       db,
@@ -118,13 +120,15 @@ export async function seedDatabase(db: DatabaseSync): Promise<{ seeded: boolean 
 
   execute(
     db,
-    `INSERT INTO institutions (id, slug, name, short_code, institution_type, academic_mode, status, deployment_type, logo_text, primary_color, accent_color, custom_domain, city, state, contact_email, contact_phone, account_manager, setup_completed, enabled_modules_json, config_json, created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO institutions (id, slug, name, short_code, institution_type, academic_mode, status, deployment_type, logo_text, primary_color, accent_color, custom_domain, city, state, address, website, principal_name, academic_year, institution_code, contact_email, contact_phone, account_manager, setup_completed, enabled_modules_json, config_json, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     [
       "inst_greenwood", "greenwood-school", "Greenwood Public School", "GPS",
       "SCHOOL", "SCHOOL", "ACTIVE", "CLOUD", "GW", "#0F4C5C", "#C85A17",
-      "greenwood.campusflow.in", "Pune", "Maharashtra", "office@greenwood.edu.in",
-      "+91 20 2560 4410", "Ananya Sharma", 1, schoolModules, schoolConfig, now, now,
+      "greenwood.campusflow.in", "Pune", "Maharashtra",
+      "Plot 18, Law College Road, Deccan Gymkhana, Pune 411004",
+      "https://greenwood.edu.in", "Dr. Kavita Iyer", "2026-27", "CF-GPS-2026",
+      "office@greenwood.edu.in", "+91 20 2560 4410", "Ananya Sharma", 1, schoolModules, schoolConfig, now, now,
     ],
   );
 
@@ -157,13 +161,15 @@ export async function seedDatabase(db: DatabaseSync): Promise<{ seeded: boolean 
 
   execute(
     db,
-    `INSERT INTO institutions (id, slug, name, short_code, institution_type, academic_mode, status, deployment_type, logo_text, primary_color, accent_color, custom_domain, city, state, contact_email, contact_phone, account_manager, setup_completed, enabled_modules_json, config_json, created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO institutions (id, slug, name, short_code, institution_type, academic_mode, status, deployment_type, logo_text, primary_color, accent_color, custom_domain, city, state, address, website, principal_name, academic_year, institution_code, contact_email, contact_phone, account_manager, setup_completed, enabled_modules_json, config_json, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     [
       "inst_aurelia", "aurelia-tech", "Aurelia Institute of Technology", "AIT",
       "ENGINEERING_COLLEGE", "COLLEGE", "ACTIVE", "HYBRID", "AT", "#1E3A5F", "#B45309",
-      "erp.aurelia.edu.in", "Bengaluru", "Karnataka", "registrar@aurelia.edu.in",
-      "+91 80 4120 8890", "Rohan Deshmukh", 1, schoolModules, collegeConfig, now, now,
+      "erp.aurelia.edu.in", "Bengaluru", "Karnataka",
+      "Survey 42, Electronic City Phase II, Bengaluru 560100",
+      "https://aurelia.edu.in", "Dr. S. Subramanian", "2026-27 (Even Sem)", "CF-AIT-2026",
+      "registrar@aurelia.edu.in", "+91 80 4120 8890", "Rohan Deshmukh", 1, schoolModules, collegeConfig, now, now,
     ],
   );
 
@@ -191,8 +197,10 @@ export async function seedDatabase(db: DatabaseSync): Promise<{ seeded: boolean 
     { id: "usr_gw_parent", name: "Meera Mehta", email: "parent.meera@greenwood.edu.in", portalRole: "PARENT", officeWorkspace: "NONE", dept: "Guardian", designation: "Verified Parent", empCode: "" },
   ];
 
-  for (const u of gwUsers) {
-    createUser(u.id, u.name, u.email, "INSTITUTION_USER", "inst_greenwood", campusHash);
+  for (let idx = 0; idx < gwUsers.length; idx++) {
+    const u = gwUsers[idx];
+    const loginId = `202610${String(idx + 1).padStart(4, "0")}`;
+    createUser(u.id, u.name, u.email, "INSTITUTION_USER", "inst_greenwood", campusHash, 0, loginId, "+91 98220 00100");
     execute(
       db,
       `INSERT INTO institution_memberships (id, institution_id, user_id, portal_role, office_workspace, department_name, designation, employee_code, can_publish_results, status)
@@ -211,8 +219,10 @@ export async function seedDatabase(db: DatabaseSync): Promise<{ seeded: boolean 
     { id: "usr_ait_faculty", name: "Dr. Aditi Rao", email: "faculty@aurelia.edu.in", portalRole: "TEACHER", dept: "Computer Science", designation: "Associate Professor", empCode: "AIT-CSE-08" },
     { id: "usr_ait_student", name: "Rohan Hegde", email: "student.rohan@aurelia.edu.in", portalRole: "STUDENT", dept: "B.Tech CSE Sem 4", designation: "Student", empCode: "" },
   ];
-  for (const u of aitUsers) {
-    createUser(u.id, u.name, u.email, "INSTITUTION_USER", "inst_aurelia", campusHash);
+  for (let idx = 0; idx < aitUsers.length; idx++) {
+    const u = aitUsers[idx];
+    const loginId = `202620${String(idx + 1).padStart(4, "0")}`;
+    createUser(u.id, u.name, u.email, "INSTITUTION_USER", "inst_aurelia", campusHash, 0, loginId, "+91 99001 00200");
     execute(
       db,
       `INSERT INTO institution_memberships (id, institution_id, user_id, portal_role, office_workspace, department_name, designation, employee_code, can_publish_results, status)
@@ -252,15 +262,24 @@ export async function seedDatabase(db: DatabaseSync): Promise<{ seeded: boolean 
 
   // 5. Students, Guardian Links & Admissions
   const students = [
-    ["stu_gw_1", "inst_greenwood", "usr_gw_student", "GW-2026-101", "Aarav Mehta", "student.aarav@greenwood.edu.in", "+91 98220 11220", "unit_gw_10", "sec_gw_10a", "101", "ACTIVE", "Mild seasonal asthma — inhaler in nurse bay", "XXXX-XXXX-4821", "2023-06-12"],
-    ["stu_gw_2", "inst_greenwood", null, "GW-2026-102", "Diya Nair", "diya.nair@greenwood.edu.in", "+91 98220 11221", "unit_gw_10", "sec_gw_10a", "102", "ACTIVE", "Peanut allergy noted on emergency card", "XXXX-XXXX-9104", "2023-06-12"],
-    ["stu_gw_3", "inst_greenwood", null, "GW-2026-103", "Kabir Verma", "kabir.verma@greenwood.edu.in", "+91 98220 11222", "unit_gw_10", "sec_gw_10a", "103", "ACTIVE", "No medical flags", "XXXX-XXXX-7732", "2024-06-10"],
-    ["stu_gw_4", "inst_greenwood", null, "GW-2026-104", "Ishita Rao", "ishita.rao@greenwood.edu.in", "+91 98220 11223", "unit_gw_10", "sec_gw_10b", "104", "ACTIVE", "No medical flags", "XXXX-XXXX-3318", "2024-06-10"],
-    ["stu_ait_1", "inst_aurelia", "usr_ait_student", "AIT-2025-CS014", "Rohan Hegde", "student.rohan@aurelia.edu.in", "+91 99001 44550", "unit_ait_cse", "sec_ait_cse4a", "4CS014", "ACTIVE", "No medical flags", "XXXX-XXXX-6601", "2025-08-01"],
+    ["stu_gw_1", "inst_greenwood", "usr_gw_student", "GW-2026-101", "Aarav Mehta", "student.aarav@greenwood.edu.in", "+91 98220 11220", "unit_gw_10", "sec_gw_10a", "101", "ACTIVE", "Mild seasonal asthma — inhaler in nurse bay", "XXXX-XXXX-4821", "2023-06-12", "2010-08-14", "Male", "B-14 Kothrud Enclave, Pune", "Meera Mehta", "+91 98220 11220", "parent.meera@greenwood.edu.in", "2026100016"],
+    ["stu_gw_2", "inst_greenwood", null, "GW-2026-102", "Diya Nair", "diya.nair@greenwood.edu.in", "+91 98220 11221", "unit_gw_10", "sec_gw_10a", "102", "ACTIVE", "Peanut allergy noted on emergency card", "XXXX-XXXX-9104", "2023-06-12", "2010-04-22", "Female", "12 Prabhat Road, Pune", "Suresh Nair", "+91 98220 11221", "suresh.nair@example.in", "2026100102"],
+    ["stu_gw_3", "inst_greenwood", null, "GW-2026-103", "Kabir Verma", "kabir.verma@greenwood.edu.in", "+91 98220 11222", "unit_gw_10", "sec_gw_10a", "103", "ACTIVE", "No medical flags", "XXXX-XXXX-7732", "2024-06-10", "2010-11-05", "Male", "A-7 Baner Link Road, Pune", "Ritu Verma", "+91 98220 11222", "ritu.verma@example.in", "2026100103"],
+    ["stu_gw_4", "inst_greenwood", null, "GW-2026-104", "Ishita Rao", "ishita.rao@greenwood.edu.in", "+91 98220 11223", "unit_gw_10", "sec_gw_10b", "104", "ACTIVE", "No medical flags", "XXXX-XXXX-3318", "2024-06-10", "2010-02-19", "Female", "98 Senapati Bapat Road, Pune", "Nitin Rao", "+91 98220 11223", "nitin.rao@example.in", "2026100104"],
+    ["stu_ait_1", "inst_aurelia", "usr_ait_student", "AIT-2025-CS014", "Rohan Hegde", "student.rohan@aurelia.edu.in", "+91 99001 44550", "unit_ait_cse", "sec_ait_cse4a", "4CS014", "ACTIVE", "No medical flags", "XXXX-XXXX-6601", "2025-08-01", "2006-05-03", "Male", "Electronic City Phase I, Bengaluru", "Vikas Hegde", "+91 99001 44550", "vikas.hegde@example.in", "2026200004"],
   ];
   for (const st of students) {
-    execute(db, `INSERT INTO students (id, institution_id, user_id, admission_no, full_name, email, phone, academic_unit_id, section_batch_id, roll_no, status, medical_notes, gov_id_masked, admission_date) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, st);
+    execute(db, `INSERT INTO students (id, institution_id, user_id, admission_no, full_name, email, phone, academic_unit_id, section_batch_id, roll_no, status, medical_notes, gov_id_masked, admission_date, date_of_birth, gender, address, parent_name, parent_mobile, parent_email, login_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, st);
   }
+
+  execute(db, `INSERT INTO timetable_slots (id, institution_id, section_batch_id, subject_id, teacher_user_id, day_of_week, start_time, end_time, room_label) VALUES ('tt_1', 'inst_greenwood', 'sec_gw_10a', 'sub_gw_math', 'usr_gw_teacher', 'Monday', '09:00 AM', '09:45 AM', 'Room 204')`);
+  execute(db, `INSERT INTO timetable_slots (id, institution_id, section_batch_id, subject_id, teacher_user_id, day_of_week, start_time, end_time, room_label) VALUES ('tt_2', 'inst_greenwood', 'sec_gw_10a', 'sub_gw_sci', 'usr_gw_teacher', 'Tuesday', '10:00 AM', '10:45 AM', 'Science Lab 1')`);
+  execute(db, `INSERT INTO timetable_slots (id, institution_id, section_batch_id, subject_id, teacher_user_id, day_of_week, start_time, end_time, room_label) VALUES ('tt_3', 'inst_aurelia', 'sec_ait_cse4a', 'sub_ait_os', 'usr_ait_faculty', 'Monday', '11:00 AM', '12:00 PM', 'CS-302')`);
+
+  execute(db, `INSERT INTO study_materials (id, institution_id, section_batch_id, subject_id, teacher_user_id, title, topic_name, resource_url, summary, created_at) VALUES ('mat_1', 'inst_greenwood', 'sec_gw_10a', 'sub_gw_math', 'usr_gw_teacher', 'Quadratic Equations Revision Pack', 'Ch 4 Algebra', 'https://greenwood.edu.in/notes/math-ch4.pdf', 'Solved examples and board practice problems.', ?)`, [now]);
+  execute(db, `INSERT INTO study_materials (id, institution_id, section_batch_id, subject_id, teacher_user_id, title, topic_name, resource_url, summary, created_at) VALUES ('mat_2', 'inst_aurelia', 'sec_ait_cse4a', 'sub_ait_os', 'usr_ait_faculty', 'Process Scheduling & Deadlocks Slides', 'Unit 2 Scheduling', 'https://aurelia.edu.in/cs401/unit2.pdf', 'CPU scheduling comparisons and Banker algorithm.', ?)`, [now]);
+
+  execute(db, `INSERT INTO parent_messages (id, institution_id, student_id, sender_user_id, recipient_user_id, sender_role, subject, body, created_at) VALUES ('pm_1', 'inst_greenwood', 'stu_gw_1', 'usr_gw_teacher', 'usr_gw_parent', 'TEACHER', 'Mathematics Practice Progress', 'Aarav completed all discriminant exercises accurately this week.', ?)`, [now]);
 
   // Verified link for Aarav, Unverified link for Diya (to enforce & test verified guardian RBAC)
   execute(db, `INSERT INTO guardian_links (id, institution_id, parent_user_id, student_id, relationship, verified) VALUES ('gl_1', 'inst_greenwood', 'usr_gw_parent', 'stu_gw_1', 'Mother', 1)`);

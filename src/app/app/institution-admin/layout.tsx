@@ -14,7 +14,7 @@ const ADMIN_NAV = [
 async function AdminLayoutLoader({ children }: { children: React.ReactNode }) {
   const ctx = await getErpContext();
   if (!ctx) redirect("/app/login");
-  if (ctx.membership.portal_role !== "INSTITUTION_ADMIN") {
+  if (ctx.membership.portal_role !== "INSTITUTION_ADMIN" && ctx.membership.portal_role !== "PRINCIPAL") {
     redirect("/app");
   }
 

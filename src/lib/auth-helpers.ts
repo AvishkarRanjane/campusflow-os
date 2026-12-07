@@ -21,6 +21,12 @@ export interface InstitutionRecord {
   custom_domain: string;
   city: string;
   state: string;
+  address: string;
+  website: string;
+  principal_name: string;
+  academic_year: string;
+  logo_data_url: string;
+  institution_code: string;
   contact_email: string;
   contact_phone: string;
   account_manager: string;
@@ -34,6 +40,8 @@ export interface ErpRequestContext {
   userId: string;
   userName: string;
   userEmail: string;
+  loginId: string | null;
+  mustChangePassword: boolean;
   platformRole: string;
   institution: InstitutionRecord;
   membership: MembershipRecord;
@@ -57,10 +65,15 @@ export async function getErpContext(): Promise<ErpRequestContext | null> {
     email: string;
     platformRole: string;
     activeInstitutionId: string | null;
-  }>(db, `SELECT id, name, email, platformRole, activeInstitutionId FROM "user" WHERE id = ?`, [
-    session.user.id,
-  ]);
-  if (!userRow) return null;
+    loginId: string | null;
+    mustChangePassword: number;
+    isActive: number;
+  }>(
+    db,
+    `SELECT id, name, email, platformRole, activeInstitutionId, "loginId", "mustChangePassword", "isActive" FROM "user" WHERE id = ?`,
+    [session.user.id],
+  );
+  if (!userRow || userRow.isActive === 0) return null;
 
   const memberships = queryAll<MembershipRecord>(
     db,
@@ -84,7 +97,7 @@ export async function getErpContext(): Promise<ErpRequestContext | null> {
     `SELECT * FROM institutions WHERE id = ?`,
     [membership.institution_id],
   );
-  if (!institution) return null;
+  if (!institution || institution.status === "SUSPENDED") return null;
 
   const licenseRow = queryOne<{ status: string; expires_at: string; grace_ends_at: string }>(
     db,
@@ -119,6 +132,8 @@ export async function getErpContext(): Promise<ErpRequestContext | null> {
     userId: userRow.id,
     userName: userRow.name,
     userEmail: userRow.email,
+    loginId: userRow.loginId ?? null,
+    mustChangePassword: userRow.mustChangePassword === 1,
     platformRole: userRow.platformRole,
     institution,
     membership,

@@ -1,9 +1,11 @@
 {
   "appId": "com.campusflow.mobile",
-  "appName": "CampusFlow Mobile",
+  "appName": "CampusFlow OS",
   "webDir": "www",
   "server": {
-    "androidScheme": "https"
+    "url": "https://campusflow-os-green.vercel.app/mobile",
+    "androidScheme": "https",
+    "cleartext": false
   },
   "android": {
     "allowMixedContent": false

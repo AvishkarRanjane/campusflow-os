@@ -9,10 +9,15 @@ export interface MobileBranding {
   slug: string;
   name: string;
   shortCode: string;
+  institutionCode: string;
   logoText: string;
+  logoDataUrl: string;
   primaryColor: string;
   accentColor: string;
   academicMode: "SCHOOL" | "COLLEGE";
+  academicYear: string;
+  principalName: string;
+  address: string;
   city: string;
   state: string;
   tagline: string;
@@ -26,6 +31,8 @@ export interface MobileStatePayload {
     id: string;
     name: string;
     email: string;
+    loginId: string | null;
+    mustChangePassword: boolean;
     portalRole: string;
     officeWorkspace: string;
     designation: string;
@@ -82,6 +89,37 @@ export interface MobileStatePayload {
       exam_type: string;
       exam_date: string;
       status: string;
+    }>;
+    timetable: Array<{
+      id: string;
+      day_of_week: string;
+      start_time: string;
+      end_time: string;
+      room_label: string;
+      subject_name: string;
+      section_name: string;
+    }>;
+    studyMaterials: Array<{
+      id: string;
+      title: string;
+      topic_name: string;
+      resource_url: string;
+      summary: string;
+      subject_name: string;
+    }>;
+    messages: Array<{
+      id: string;
+      student_name: string;
+      sender_role: string;
+      subject: string;
+      body: string;
+      created_at: string;
+    }>;
+    parentContacts: Array<{
+      student_id: string;
+      student_name: string;
+      parent_user_id: string;
+      parent_name: string;
     }>;
   };
   studentPortal?: {
@@ -171,6 +209,39 @@ export interface MobileStatePayload {
       agenda: string;
       status: string;
     }>;
+    timetable: Array<{
+      id: string;
+      day_of_week: string;
+      start_time: string;
+      end_time: string;
+      room_label: string;
+      subject_name: string;
+      teacher_name: string;
+    }>;
+    studyMaterials: Array<{
+      id: string;
+      title: string;
+      topic_name: string;
+      resource_url: string;
+      summary: string;
+      subject_name: string;
+    }>;
+    messages: Array<{
+      id: string;
+      sender_role: string;
+      subject: string;
+      body: string;
+      created_at: string;
+    }>;
+    teacherContacts: Array<{
+      teacher_user_id: string;
+      teacher_name: string;
+      subject_name: string;
+    }>;
+    performanceSummary: {
+      avgPercentage: number;
+      gradedCount: number;
+    };
   };
   office?: {
     workspace: string;
@@ -206,6 +277,15 @@ export interface MobileStatePayload {
       purpose: string;
       status: string;
       certificate_no: string;
+    }>;
+    studentRecords: Array<{
+      id: string;
+      admission_no: string;
+      full_name: string;
+      roll_no: string;
+      unit_name: string;
+      section_name: string;
+      login_id: string;
     }>;
   };
   leadership?: {
@@ -275,17 +355,23 @@ export function loadMobileState(
     slug: string;
     name: string;
     short_code: string;
+    institution_code: string;
     logo_text: string;
+    logo_data_url: string;
     primary_color: string;
     accent_color: string;
     academic_mode: "SCHOOL" | "COLLEGE";
+    academic_year: string;
+    principal_name: string;
+    address: string;
     city: string;
     state: string;
     config_json: string;
     updated_at: string;
   }>(
     db,
-    `SELECT id, slug, name, short_code, logo_text, primary_color, accent_color, academic_mode, city, state, config_json, updated_at
+    `SELECT id, slug, name, short_code, institution_code, logo_text, logo_data_url, primary_color, accent_color,
+            academic_mode, academic_year, principal_name, address, city, state, config_json, updated_at
      FROM institutions WHERE id = ?`,
     [instId],
   );
@@ -303,10 +389,15 @@ export function loadMobileState(
     slug: freshInst?.slug ?? ctx.institution.slug,
     name: freshInst?.name ?? ctx.institution.name,
     shortCode: freshInst?.short_code ?? ctx.institution.short_code,
+    institutionCode: freshInst?.institution_code ?? ctx.institution.institution_code ?? "",
     logoText: freshInst?.logo_text ?? ctx.institution.logo_text,
+    logoDataUrl: freshInst?.logo_data_url ?? ctx.institution.logo_data_url ?? "",
     primaryColor: freshInst?.primary_color || "#0F4C5C",
     accentColor: freshInst?.accent_color || "#D97706",
     academicMode: freshInst?.academic_mode ?? ctx.institution.academic_mode,
+    academicYear: freshInst?.academic_year ?? ctx.institution.academic_year ?? "2026-27",
+    principalName: freshInst?.principal_name ?? ctx.institution.principal_name ?? "",
+    address: freshInst?.address ?? ctx.institution.address ?? "",
     city: freshInst?.city ?? ctx.institution.city,
     state: freshInst?.state ?? ctx.institution.state,
     tagline,
@@ -335,6 +426,8 @@ export function loadMobileState(
       id: ctx.userId,
       name: ctx.userName,
       email: ctx.userEmail,
+      loginId: ctx.loginId ?? null,
+      mustChangePassword: ctx.mustChangePassword,
       portalRole: ctx.membership.portal_role,
       officeWorkspace: ctx.membership.office_workspace,
       designation: ctx.membership.designation,
@@ -416,7 +509,72 @@ export function loadMobileState(
       [instId],
     );
 
-    base.teacher = { assignments, students, todayAttendance, homeworks, examinations };
+    const timetable = queryAll<{
+      id: string;
+      day_of_week: string;
+      start_time: string;
+      end_time: string;
+      room_label: string;
+      subject_name: string;
+      section_name: string;
+    }>(
+      db,
+      `SELECT t.id, t.day_of_week, t.start_time, t.end_time, t.room_label, sub.name AS subject_name, sb.name AS section_name
+       FROM timetable_slots t
+       JOIN subjects sub ON sub.id = t.subject_id
+       JOIN section_batches sb ON sb.id = t.section_batch_id
+       WHERE t.institution_id = ? AND t.teacher_user_id = ?
+       ORDER BY t.day_of_week ASC, t.start_time ASC`,
+      [instId, ctx.userId],
+    );
+
+    const studyMaterials = queryAll<{
+      id: string;
+      title: string;
+      topic_name: string;
+      resource_url: string;
+      summary: string;
+      subject_name: string;
+    }>(
+      db,
+      `SELECT m.id, m.title, m.topic_name, m.resource_url, m.summary, sub.name AS subject_name
+       FROM study_materials m
+       JOIN subjects sub ON sub.id = m.subject_id
+       WHERE m.institution_id = ? AND m.teacher_user_id = ?
+       ORDER BY m.created_at DESC LIMIT 15`,
+      [instId, ctx.userId],
+    );
+
+    const messages = queryAll<{
+      id: string;
+      student_name: string;
+      sender_role: string;
+      subject: string;
+      body: string;
+      created_at: string;
+    }>(
+      db,
+      `SELECT pm.id, s.full_name AS student_name, pm.sender_role, pm.subject, pm.body, pm.created_at
+       FROM parent_messages pm
+       JOIN students s ON s.id = pm.student_id
+       WHERE pm.institution_id = ? AND (pm.sender_user_id = ? OR pm.recipient_user_id = ?)
+       ORDER BY pm.created_at DESC LIMIT 15`,
+      [instId, ctx.userId, ctx.userId],
+    );
+
+    const parentContacts = sectionIds.length > 0
+      ? queryAll<{ student_id: string; student_name: string; parent_user_id: string; parent_name: string }>(
+          db,
+          `SELECT DISTINCT s.id AS student_id, s.full_name AS student_name, gl.parent_user_id, u.name AS parent_name
+           FROM guardian_links gl
+           JOIN students s ON s.id = gl.student_id
+           JOIN "user" u ON u.id = gl.parent_user_id
+           WHERE gl.institution_id = ? AND gl.verified = 1 AND s.section_batch_id IN (${sectionIds.map(() => "?").join(",")})`,
+          [instId, ...sectionIds],
+        )
+      : [];
+
+    base.teacher = { assignments, students, todayAttendance, homeworks, examinations, timetable, studyMaterials, messages, parentContacts };
     return base;
   }
 
@@ -455,6 +613,11 @@ export function loadMobileState(
         leaves: [],
         certificates: [],
         ptmSlots: [],
+        timetable: [],
+        studyMaterials: [],
+        messages: [],
+        teacherContacts: [],
+        performanceSummary: { avgPercentage: 0, gradedCount: 0 },
       };
       return base;
     }
@@ -595,6 +758,74 @@ export function loadMobileState(
       [instId, activeRaw.id],
     );
 
+    const timetable = queryAll<{
+      id: string;
+      day_of_week: string;
+      start_time: string;
+      end_time: string;
+      room_label: string;
+      subject_name: string;
+      teacher_name: string;
+    }>(
+      db,
+      `SELECT t.id, t.day_of_week, t.start_time, t.end_time, t.room_label, sub.name AS subject_name, u.name AS teacher_name
+       FROM timetable_slots t
+       JOIN subjects sub ON sub.id = t.subject_id
+       JOIN "user" u ON u.id = t.teacher_user_id
+       WHERE t.institution_id = ? AND t.section_batch_id = ?
+       ORDER BY t.day_of_week ASC, t.start_time ASC`,
+      [instId, activeRaw.section_batch_id],
+    );
+
+    const studyMaterials = queryAll<{
+      id: string;
+      title: string;
+      topic_name: string;
+      resource_url: string;
+      summary: string;
+      subject_name: string;
+    }>(
+      db,
+      `SELECT m.id, m.title, m.topic_name, m.resource_url, m.summary, sub.name AS subject_name
+       FROM study_materials m
+       JOIN subjects sub ON sub.id = m.subject_id
+       WHERE m.institution_id = ? AND m.section_batch_id = ?
+       ORDER BY m.created_at DESC LIMIT 15`,
+      [instId, activeRaw.section_batch_id],
+    );
+
+    const messages = queryAll<{
+      id: string;
+      sender_role: string;
+      subject: string;
+      body: string;
+      created_at: string;
+    }>(
+      db,
+      `SELECT id, sender_role, subject, body, created_at
+       FROM parent_messages
+       WHERE institution_id = ? AND student_id = ?
+       ORDER BY created_at DESC LIMIT 15`,
+      [instId, activeRaw.id],
+    );
+
+    const teacherContacts = queryAll<{
+      teacher_user_id: string;
+      teacher_name: string;
+      subject_name: string;
+    }>(
+      db,
+      `SELECT DISTINCT ta.teacher_user_id, u.name AS teacher_name, sub.name AS subject_name
+       FROM teacher_assignments ta
+       JOIN "user" u ON u.id = ta.teacher_user_id
+       JOIN subjects sub ON sub.id = ta.subject_id
+       WHERE ta.institution_id = ? AND ta.section_batch_id = ?`,
+      [instId, activeRaw.section_batch_id],
+    );
+
+    const avgPercentage =
+      marks.length > 0 ? Math.round(marks.reduce((sum, m) => sum + Number(m.total_marks || 0), 0) / marks.length) : 0;
+
     base.studentPortal = {
       isParent,
       children,
@@ -615,6 +846,11 @@ export function loadMobileState(
       leaves,
       certificates,
       ptmSlots,
+      timetable,
+      studyMaterials,
+      messages,
+      teacherContacts,
+      performanceSummary: { avgPercentage, gradedCount: marks.length },
     };
     return base;
   }
@@ -658,6 +894,19 @@ export function loadMobileState(
         )
       : [];
 
+    const studentRecords =
+      allowedModules.includes("admissions") || allowedModules.includes("certificates")
+      ? queryAll<{ id: string; admission_no: string; full_name: string; roll_no: string; unit_name: string; section_name: string; login_id: string }>(
+          db,
+          `SELECT s.id, s.admission_no, s.full_name, s.roll_no, au.name AS unit_name, sb.name AS section_name, s.login_id
+           FROM students s
+           JOIN academic_units au ON au.id = s.academic_unit_id
+           JOIN section_batches sb ON sb.id = s.section_batch_id
+           WHERE s.institution_id = ? ORDER BY s.full_name ASC LIMIT 25`,
+          [instId],
+        )
+      : [];
+
     const pendingFeeAmount = pendingFees.reduce((sum, f) => sum + Math.max(0, f.amount_due - f.concession_amount - f.amount_paid), 0);
 
     base.office = {
@@ -671,6 +920,7 @@ export function loadMobileState(
       admissions,
       pendingFees,
       certificates,
+      studentRecords,
     };
     return base;
   }

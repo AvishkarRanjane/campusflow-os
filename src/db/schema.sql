@@ -15,7 +15,11 @@ CREATE TABLE IF NOT EXISTS "user" (
   "updatedAt" DATE NOT NULL,
   "twoFactorEnabled" INTEGER DEFAULT 0,
   "platformRole" TEXT NOT NULL DEFAULT 'CUSTOMER',
-  "activeInstitutionId" TEXT
+  "activeInstitutionId" TEXT,
+  "loginId" TEXT UNIQUE,
+  "mustChangePassword" INTEGER NOT NULL DEFAULT 0,
+  "mobileNumber" TEXT NOT NULL DEFAULT '',
+  "isActive" INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS "session" (
@@ -168,6 +172,12 @@ CREATE TABLE IF NOT EXISTS institutions (
   custom_domain TEXT NOT NULL DEFAULT '',
   city TEXT NOT NULL DEFAULT '',
   state TEXT NOT NULL DEFAULT '',
+  address TEXT NOT NULL DEFAULT '',
+  website TEXT NOT NULL DEFAULT '',
+  principal_name TEXT NOT NULL DEFAULT '',
+  academic_year TEXT NOT NULL DEFAULT '2026-27',
+  logo_data_url TEXT NOT NULL DEFAULT '',
+  institution_code TEXT NOT NULL DEFAULT '',
   contact_email TEXT NOT NULL DEFAULT '',
   contact_phone TEXT NOT NULL DEFAULT '',
   account_manager TEXT NOT NULL DEFAULT 'Rohan Deshmukh',
@@ -391,6 +401,7 @@ CREATE TABLE IF NOT EXISTS institution_memberships (
   department_name TEXT NOT NULL DEFAULT '',
   designation TEXT NOT NULL DEFAULT '',
   employee_code TEXT NOT NULL DEFAULT '',
+  mobile_number TEXT NOT NULL DEFAULT '',
   can_publish_results INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'ACTIVE',
   UNIQUE(institution_id, user_id, portal_role)
@@ -468,6 +479,13 @@ CREATE TABLE IF NOT EXISTS students (
   medical_notes TEXT NOT NULL DEFAULT '',
   gov_id_masked TEXT NOT NULL DEFAULT '',
   admission_date TEXT NOT NULL,
+  date_of_birth TEXT NOT NULL DEFAULT '',
+  gender TEXT NOT NULL DEFAULT '',
+  address TEXT NOT NULL DEFAULT '',
+  parent_name TEXT NOT NULL DEFAULT '',
+  parent_mobile TEXT NOT NULL DEFAULT '',
+  parent_email TEXT NOT NULL DEFAULT '',
+  login_id TEXT NOT NULL DEFAULT '',
   UNIQUE(institution_id, admission_no)
 );
 
@@ -820,3 +838,41 @@ CREATE INDEX IF NOT EXISTS idx_students_inst ON students(institution_id);
 CREATE INDEX IF NOT EXISTS idx_attendance_inst_date ON attendance_records(institution_id, attendance_date);
 CREATE INDEX IF NOT EXISTS idx_fee_ledger_inst_stu ON fee_ledger(institution_id, student_id);
 CREATE INDEX IF NOT EXISTS idx_audit_inst_time ON audit_logs(institution_id, created_at);
+
+-- 12. Classroom Timetable, Study Materials & Teacher-Parent Communication
+CREATE TABLE IF NOT EXISTS timetable_slots (
+  id TEXT PRIMARY KEY,
+  institution_id TEXT NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+  section_batch_id TEXT NOT NULL REFERENCES section_batches(id) ON DELETE CASCADE,
+  subject_id TEXT NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+  teacher_user_id TEXT NOT NULL,
+  day_of_week TEXT NOT NULL,
+  start_time TEXT NOT NULL,
+  end_time TEXT NOT NULL,
+  room_label TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS study_materials (
+  id TEXT PRIMARY KEY,
+  institution_id TEXT NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+  section_batch_id TEXT NOT NULL REFERENCES section_batches(id) ON DELETE CASCADE,
+  subject_id TEXT NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+  teacher_user_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  topic_name TEXT NOT NULL DEFAULT '',
+  resource_url TEXT NOT NULL DEFAULT '',
+  summary TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS parent_messages (
+  id TEXT PRIMARY KEY,
+  institution_id TEXT NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+  student_id TEXT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  sender_user_id TEXT NOT NULL,
+  recipient_user_id TEXT NOT NULL,
+  sender_role TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);

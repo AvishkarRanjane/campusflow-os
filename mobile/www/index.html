@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>CampusFlow Mobile</title>
+    <title>CampusFlow OS Mobile</title>
     <style>
       body {
         margin: 0;
@@ -43,21 +43,6 @@
         line-height: 1.5;
         color: #4f5b58;
       }
-      label {
-        display: block;
-        font-size: 12px;
-        font-weight: 600;
-        margin-bottom: 6px;
-      }
-      input {
-        width: 100%;
-        box-sizing: border-box;
-        padding: 11px 12px;
-        border-radius: 10px;
-        border: 1px solid #d0d7d0;
-        font-size: 14px;
-        margin-bottom: 14px;
-      }
       button {
         width: 100%;
         min-height: 44px;
@@ -69,61 +54,26 @@
         font-weight: 600;
         cursor: pointer;
       }
-      .err {
-        margin-top: 10px;
-        color: #b91c1c;
-        font-size: 12px;
-      }
     </style>
   </head>
   <body>
     <main class="panel">
-      <div class="kicker">CampusFlow Mobile Companion</div>
-      <h1>Connect to Your Campus</h1>
+      <div class="kicker">CampusFlow OS • Official Mobile App</div>
+      <h1>Connecting to Central Authentication</h1>
       <p>
-        For Teachers, Students, Verified Parents, Office Desks, and Principals. Every branding update, class assignment,
-        and fee entry from your school Admin Studio syncs automatically.
+        Enter your 10-digit Login ID and password on the next screen. Your school or college logo, branding, and dashboard load automatically with zero server setup.
       </p>
-      <form id="mobileConnectForm">
-        <label for="campusUrl">School / College CampusFlow URL</label>
-        <input id="campusUrl" type="url" required placeholder="https://campusflow-os-green.vercel.app" value="https://campusflow-os-green.vercel.app" />
-        <button type="submit">Open Mobile App (/mobile)</button>
-        <div style="margin-top:10px;display:flex;gap:8px;">
-          <button type="button" onclick="document.getElementById('campusUrl').value='https://campusflow-os-green.vercel.app'" style="background:#f1f4f0;color:#141918;font-size:12px;min-height:38px;">Live Cloud Demo</button>
-          <button type="button" onclick="document.getElementById('campusUrl').value='http://10.0.2.2:3100'" style="background:#f1f4f0;color:#141918;font-size:12px;min-height:38px;">Android Emulator</button>
-        </div>
-        <div id="err" class="err"></div>
-      </form>
+      <button id="retryBtn" type="button">Open CampusFlow Login</button>
     </main>
     <script>
       (function () {
-        var STORAGE_KEY = "campusflow_mobile_server_url";
-        var saved = localStorage.getItem(STORAGE_KEY);
-        var input = document.getElementById("campusUrl");
-        if (saved) {
-          input.value = saved;
-          if (!window.location.search.includes("configure=1")) {
-            window.location.replace(saved.replace(/\/+$/, "") + "/mobile");
-            return;
-          }
-        }
-        document.getElementById("mobileConnectForm").addEventListener("submit", function (e) {
-          e.preventDefault();
-          var err = document.getElementById("err");
-          err.textContent = "";
-          try {
-            var url = new URL(input.value.trim());
-            if (url.protocol !== "https:" && url.protocol !== "http:") {
-              err.textContent = "Enter a valid https:// or http:// server URL.";
-              return;
-            }
-            var clean = url.origin;
-            localStorage.setItem(STORAGE_KEY, clean);
-            window.location.replace(clean + "/mobile");
-          } catch (_e) {
-            err.textContent = "Enter a valid CampusFlow server URL.";
-          }
+        var target = "https://campusflow-os-green.vercel.app/mobile";
+        document.getElementById("retryBtn").addEventListener("click", function () {
+          window.location.replace(target);
         });
+        setTimeout(function () {
+          window.location.replace(target);
+        }, 250);
       })();
     </script>
   </body>

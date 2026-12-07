@@ -180,3 +180,158 @@ export function FacultyHomeworkForm({
     </PanelCard>
   );
 }
+
+export function ClassTeacherStudentPanel({
+  academicUnitId,
+  unitName,
+  sectionBatchId,
+  sectionName,
+  students,
+}: {
+  academicUnitId: string;
+  unitName: string;
+  sectionBatchId: string;
+  sectionName: string;
+  students: Array<{ id: string; roll_no: string; full_name: string; login_id?: string; parent_name?: string; parent_mobile?: string }>;
+}) {
+  const router = useRouter();
+  const [fullName, setFullName] = useState("");
+  const [rollNo, setRollNo] = useState("");
+  const [dateOfBirth, setDateOfBirth] = useState("");
+  const [gender, setGender] = useState("Male");
+  const [address, setAddress] = useState("");
+  const [email, setEmail] = useState("");
+  const [parentName, setParentName] = useState("");
+  const [parentMobile, setParentMobile] = useState("");
+  const [parentEmail, setParentEmail] = useState("");
+  const [relationship, setRelationship] = useState("Guardian");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [slip, setSlip] = useState("");
+
+  const registerStudent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setErr("");
+    setSlip("");
+    try {
+      const res = await fetch("/api/erp/teacher/students", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "REGISTER_STUDENT",
+          fullName,
+          rollNo,
+          academicUnitId,
+          sectionBatchId,
+          dateOfBirth,
+          gender,
+          address,
+          email,
+          parentName,
+          parentMobile,
+          parentEmail,
+          relationship,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setErr(json.error || "Unable to register student.");
+        return;
+      }
+      setSlip(
+        `Registered ${fullName} (${unitName} ${sectionName}) • Student 10-Digit Login ID: ${json.studentLoginId} | Temp Password: ${json.studentInitialPassword} • Parent 10-Digit Login ID: ${json.parentLoginId} | Temp Password: ${json.parentInitialPassword}`,
+      );
+      setFullName("");
+      setRollNo("");
+      setDateOfBirth("");
+      setAddress("");
+      setEmail("");
+      setParentName("");
+      setParentMobile("");
+      setParentEmail("");
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resetCredential = async (studentId: string, studentName: string) => {
+    setBusy(true);
+    setErr("");
+    try {
+      const res = await fetch("/api/erp/teacher/students", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "RESET_CREDENTIAL", studentId }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setErr(json.error || "Unable to reset password.");
+        return;
+      }
+      setSlip(
+        `Password Reset for ${studentName} • Login ID: ${json.loginId} | Temporary 12-Char Password: ${json.temporaryPassword}`,
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <PanelCard className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-base font-semibold">Class Teacher: Register Student &amp; Parent ({unitName} • {sectionName})</h3>
+          <p className="text-xs text-[var(--muted-foreground)]">
+            Automatically generates a unique 10-digit Login ID &amp; 12-character temporary password scoped strictly to your assigned class.
+          </p>
+        </div>
+        <StatusBadge tone="primary">{students.length} Enrolled</StatusBadge>
+      </div>
+
+      {slip && <InlineCallout tone="success" title="Share Credentials Securely (User Must Change Password After Login)" message={slip} />}
+      {err && <InlineCallout tone="danger" title="Registration Blocked" message={err} />}
+
+      <form onSubmit={registerStudent} className="grid gap-2.5 sm:grid-cols-3">
+        <input required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Student Full Name *" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+        <input required value={rollNo} onChange={(e) => setRollNo(e.target.value)} placeholder="Roll No *" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+        <input type="date" value={dateOfBirth} onChange={(e) => setDateOfBirth(e.target.value)} title="Date of Birth" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+        <select value={gender} onChange={(e) => setGender(e.target.value)} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
+          <option value="Male">Male</option>
+          <option value="Female">Female</option>
+          <option value="Other">Other</option>
+        </select>
+        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Student Email (optional)" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+        <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Residential Address" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+        <input required value={parentName} onChange={(e) => setParentName(e.target.value)} placeholder="Parent / Guardian Name *" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+        <input required value={parentMobile} onChange={(e) => setParentMobile(e.target.value)} placeholder="Parent Mobile Number *" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+        <input type="email" value={parentEmail} onChange={(e) => setParentEmail(e.target.value)} placeholder="Parent Email (optional)" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+        <input value={relationship} onChange={(e) => setRelationship(e.target.value)} placeholder="Relationship" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+        <div className="sm:col-span-2 flex justify-end">
+          <Button type="submit" size="sm" variant="primary" disabled={busy}>
+            Register Student &amp; Generate 10-Digit IDs
+          </Button>
+        </div>
+      </form>
+
+      {students.length > 0 && (
+        <div className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)] text-xs">
+          {students.map((st) => (
+            <div key={st.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+              <div>
+                <span className="font-semibold">{st.full_name}</span>
+                <span className="ml-2 text-[var(--muted-foreground)]">Roll {st.roll_no}</span>
+                {st.login_id && <span className="ml-2 font-mono text-[var(--primary)]">ID: {st.login_id}</span>}
+                {st.parent_name && <span className="ml-2 text-[var(--muted-foreground)]">• Guardian: {st.parent_name} ({st.parent_mobile})</span>}
+              </div>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => void resetCredential(st.id, st.full_name)}>
+                Reset 12-Char Pass
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+    </PanelCard>
+  );
+}

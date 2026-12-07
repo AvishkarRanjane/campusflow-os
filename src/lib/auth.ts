@@ -66,6 +66,22 @@ export const auth = betterAuth({
         type: "string",
         required: false,
       },
+      loginId: {
+        type: "string",
+        required: false,
+      },
+      mustChangePassword: {
+        type: "number",
+        defaultValue: 0,
+      },
+      mobileNumber: {
+        type: "string",
+        required: false,
+      },
+      isActive: {
+        type: "number",
+        defaultValue: 1,
+      },
     },
   },
   session: {

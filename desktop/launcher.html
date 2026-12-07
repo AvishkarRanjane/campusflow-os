@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>CampusFlow OS Desktop Connector</title>
+    <title>CampusFlow OS Desktop Installation</title>
     <style>
       body {
         margin: 0;
@@ -18,7 +18,7 @@
       }
       .card {
         width: 100%;
-        max-width: 480px;
+        max-width: 500px;
         background: #ffffff;
         border: 1px solid #d9ded8;
         border-radius: 16px;
@@ -39,29 +39,19 @@
         font-size: 22px;
       }
       p {
-        margin: 0 0 20px;
+        margin: 0 0 18px;
         font-size: 13px;
         line-height: 1.5;
         color: #4f5b58;
       }
-      label {
-        display: block;
-        font-size: 12px;
-        font-weight: 600;
-        margin-bottom: 6px;
-      }
-      input, select {
-        width: 100%;
-        box-sizing: border-box;
-        padding: 10px 12px;
-        border-radius: 10px;
-        border: 1px solid #d0d7d0;
-        font-size: 13px;
-        margin-bottom: 14px;
+      .actions {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
       }
       button {
         width: 100%;
-        padding: 11px 14px;
+        padding: 12px 14px;
         border-radius: 10px;
         border: none;
         background: #0f4c5c;
@@ -70,56 +60,122 @@
         font-weight: 600;
         cursor: pointer;
       }
+      button.secondary {
+        background: #f1f4f0;
+        color: #141918;
+        border: 1px solid #d9ded8;
+      }
+      details {
+        margin-top: 18px;
+        padding-top: 14px;
+        border-top: 1px solid #ecefe9;
+        font-size: 12px;
+        color: #4f5b58;
+      }
+      summary {
+        cursor: pointer;
+        font-weight: 600;
+      }
+      label {
+        display: block;
+        font-size: 12px;
+        font-weight: 600;
+        margin: 12px 0 6px;
+        color: #141918;
+      }
+      input {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 9px 11px;
+        border-radius: 8px;
+        border: 1px solid #d0d7d0;
+        font-size: 13px;
+        margin-bottom: 10px;
+      }
       .err {
         margin-top: 12px;
         color: #b91c1c;
+        font-size: 12px;
+      }
+      .bound-box {
+        margin-bottom: 16px;
+        padding: 12px;
+        border-radius: 10px;
+        background: #eef6f7;
+        border: 1px solid #b8d8de;
         font-size: 12px;
       }
     </style>
   </head>
   <body>
     <main class="card">
-      <div class="badge">CampusFlow OS • Desktop App</div>
-      <h1>Connect Institution Server</h1>
+      <div class="badge">CampusFlow OS • Desktop Installer</div>
+      <h1>Set Up Your School or College</h1>
       <p>
-        Enter your school or college CampusFlow server address (Cloud subdomain or campus intranet host). You can switch servers anytime from the CampusFlow menu.
+        Configure your institution identity, logo, isolated tenant database, and Principal Administrator credentials in a single guided wizard — no manual server URLs or scripts needed.
       </p>
-      <form id="connectForm">
-        <label for="serverUrl">CampusFlow Server URL</label>
-        <input id="serverUrl" type="url" required placeholder="https://campusflow-os-green.vercel.app" value="https://campusflow-os-green.vercel.app" />
-        <label for="defaultEntry">Default Desktop Workspace</label>
-        <select id="defaultEntry">
-          <option value="/app">Institutional ERP (Auto-routes by Role)</option>
-          <option value="/app/institution-admin/studio">Admin Studio (Edit Campus, Classes, Staff, Fees)</option>
-          <option value="/seller">Seller Control Console (Deploy & License)</option>
-        </select>
-        <button type="submit">Launch Desktop App</button>
-        <div style="margin-top:10px;display:flex;gap:8px;">
-          <button type="button" onclick="document.getElementById('serverUrl').value='http://localhost:3100'" style="background:#f1f4f0;color:#141918;font-size:12px;padding:8px;">Use Local Server (3100)</button>
-          <button type="button" onclick="document.getElementById('serverUrl').value='https://campusflow-os-green.vercel.app'" style="background:#f1f4f0;color:#141918;font-size:12px;padding:8px;">Use Live Demo Cloud</button>
+
+      <div id="boundBox" class="bound-box" style="display:none;"></div>
+
+      <div class="actions">
+        <button id="btnWizard" type="button">First-Time Institution Setup Wizard</button>
+        <button id="btnSignIn" type="button" class="secondary">Sign In with 10-Digit Login ID or Email</button>
+      </div>
+
+      <div id="err" class="err"></div>
+
+      <details>
+        <summary>Advanced: Custom / On-Premise Host Settings</summary>
+        <label for="serverUrl">CampusFlow Platform Host</label>
+        <input id="serverUrl" type="url" value="https://campusflow-os-green.vercel.app" />
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="secondary" onclick="document.getElementById('serverUrl').value='https://campusflow-os-green.vercel.app'" style="font-size:12px;padding:8px;">Cloud Service</button>
+          <button type="button" class="secondary" onclick="document.getElementById('serverUrl').value='http://localhost:3100'" style="font-size:12px;padding:8px;">Local Server (3100)</button>
         </div>
-        <div id="err" class="err"></div>
-      </form>
+      </details>
     </main>
+
     <script>
       (async function () {
+        const errEl = document.getElementById("err");
+        const boundBox = document.getElementById("boundBox");
+        const serverInput = document.getElementById("serverUrl");
+        let currentCfg = { serverUrl: "https://campusflow-os-green.vercel.app", institutionSlug: "", institutionName: "" };
+
         if (window.campusflowDesktop) {
-          const cfg = await window.campusflowDesktop.getConfig();
-          if (cfg && cfg.serverUrl) document.getElementById("serverUrl").value = cfg.serverUrl;
-          if (cfg && cfg.defaultEntry) document.getElementById("defaultEntry").value = cfg.defaultEntry;
+          currentCfg = await window.campusflowDesktop.getConfig();
+          if (currentCfg && currentCfg.serverUrl) serverInput.value = currentCfg.serverUrl;
+          if (currentCfg && currentCfg.institutionSlug) {
+            boundBox.style.display = "block";
+            boundBox.textContent = "Currently bound on this workstation: " + currentCfg.institutionName + " (" + currentCfg.institutionSlug + ")";
+          }
         }
-        document.getElementById("connectForm").addEventListener("submit", async function (e) {
-          e.preventDefault();
-          const errEl = document.getElementById("err");
+
+        async function launch(entry) {
           errEl.textContent = "";
-          const serverUrl = document.getElementById("serverUrl").value;
-          const defaultEntry = document.getElementById("defaultEntry").value;
           if (!window.campusflowDesktop) {
-            errEl.textContent = "Electron bridge unavailable outside desktop runtime.";
+            errEl.textContent = "Desktop runtime bridge unavailable outside Electron.";
             return;
           }
-          const res = await window.campusflowDesktop.connect({ serverUrl, defaultEntry });
-          if (!res.ok) errEl.textContent = res.error || "Unable to connect.";
+          const res = await window.campusflowDesktop.connect({
+            serverUrl: serverInput.value,
+            defaultEntry: entry,
+          });
+          if (!res.ok) errEl.textContent = res.error || "Unable to connect to CampusFlow host.";
+        }
+
+        document.getElementById("btnWizard").addEventListener("click", async () => {
+          if (window.campusflowDesktop && window.campusflowDesktop.resetBinding) {
+            await window.campusflowDesktop.resetBinding();
+          }
+          await launch("/install");
+        });
+
+        document.getElementById("btnSignIn").addEventListener("click", async () => {
+          const entry = currentCfg && currentCfg.institutionSlug
+            ? "/app/login?inst=" + encodeURIComponent(currentCfg.institutionSlug)
+            : "/app/login";
+          await launch(entry);
         });
       })();
     </script>

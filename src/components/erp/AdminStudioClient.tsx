@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -35,6 +36,12 @@ export interface AdminStudioProps {
     contact_phone: string;
     city: string;
     state: string;
+    address: string;
+    website: string;
+    principal_name: string;
+    academic_year: string;
+    logo_data_url: string;
+    institution_code: string;
     setup_completed: number;
   };
   config: Record<string, unknown>;
@@ -68,10 +75,15 @@ export interface AdminStudioProps {
     user_id: string;
     name: string;
     email: string;
+    login_id: string;
     portal_role: string;
     office_workspace: string;
     department_name: string;
     designation: string;
+    employee_code: string;
+    mobile_number: string;
+    can_publish_results: number;
+    status: string;
   }>;
   teacherAssignments: Array<{
     id: string;
@@ -86,10 +98,19 @@ export interface AdminStudioProps {
   }>;
   students: Array<{
     id: string;
+    user_id: string | null;
     admission_no: string;
     full_name: string;
     email: string;
+    phone: string;
     roll_no: string;
+    login_id: string;
+    date_of_birth: string;
+    gender: string;
+    address: string;
+    parent_name: string;
+    parent_mobile: string;
+    parent_email: string;
     unit_name: string;
     section_name: string;
     has_login: number;
@@ -151,6 +172,11 @@ export function AdminStudioClient(props: AdminStudioProps) {
   const [contactPhone, setContactPhone] = useState(props.institution.contact_phone);
   const [city, setCity] = useState(props.institution.city);
   const [stateName, setStateName] = useState(props.institution.state);
+  const [address, setAddress] = useState(props.institution.address || "");
+  const [website, setWebsite] = useState(props.institution.website || "");
+  const [principalName, setPrincipalName] = useState(props.institution.principal_name || "");
+  const [academicYear, setAcademicYear] = useState(props.institution.academic_year || "2026-27");
+  const [logoDataUrl, setLogoDataUrl] = useState(props.institution.logo_data_url || "");
   const [micrositeEnabled, setMicrositeEnabled] = useState(props.config.micrositeEnabled !== false);
 
   // Hierarchy & Exam builders
@@ -197,6 +223,14 @@ export function AdminStudioClient(props: AdminStudioProps) {
   const [staffRole, setStaffRole] = useState("TEACHER");
   const [staffWorkspace, setStaffWorkspace] = useState("ADMISSION_CLERK");
   const [staffDept, setStaffDept] = useState("Academics");
+  const [staffDesignation, setStaffDesignation] = useState("Teacher");
+  const [staffEmpCode, setStaffEmpCode] = useState("");
+  const [staffMobile, setStaffMobile] = useState("");
+  const [editingStaffId, setEditingStaffId] = useState<string>("");
+  const [editStaffName, setEditStaffName] = useState("");
+  const [editStaffDept, setEditStaffDept] = useState("");
+  const [editStaffDesignation, setEditStaffDesignation] = useState("");
+  const [editStaffMobile, setEditStaffMobile] = useState("");
 
   const teachersList = props.memberships.filter(
     (m) => m.portal_role === "TEACHER" || m.portal_role === "HOD",
@@ -210,12 +244,16 @@ export function AdminStudioClient(props: AdminStudioProps) {
   const [stuName, setStuName] = useState("");
   const [stuAdmNo, setStuAdmNo] = useState("");
   const [stuRollNo, setStuRollNo] = useState("");
+  const [stuDob, setStuDob] = useState("");
+  const [stuGender, setStuGender] = useState("Male");
+  const [stuAddress, setStuAddress] = useState("");
   const [stuEmail, setStuEmail] = useState("");
   const [stuPhone, setStuPhone] = useState("");
   const [stuUnitId, setStuUnitId] = useState(props.units[0]?.id || "");
   const [stuSecId, setStuSecId] = useState(props.sections[0]?.id || "");
   const [stuPassword, setStuPassword] = useState("");
   const [parentName, setParentName] = useState("");
+  const [parentMobile, setParentMobile] = useState("");
   const [parentEmail, setParentEmail] = useState("");
   const [parentRel, setParentRel] = useState("Guardian");
   const [parentPassword, setParentPassword] = useState("");
@@ -223,6 +261,21 @@ export function AdminStudioClient(props: AdminStudioProps) {
 
   const [customRoleName, setCustomRoleName] = useState("");
   const [customRoleDesc, setCustomRoleDesc] = useState("");
+
+  // Derived active dropdown IDs so newly created units/sections/subjects/teachers select immediately on clean tenants
+  const activeSecUnitId = props.units.some((u) => u.id === secUnitId) ? secUnitId : (props.units[0]?.id || "");
+  const activeSubUnitId = props.units.some((u) => u.id === subUnitId) ? subUnitId : (props.units[0]?.id || "");
+  const activeAssignTeacherId = teachersList.some((t) => t.user_id === assignTeacherId)
+    ? assignTeacherId
+    : (teachersList[0]?.user_id || "");
+  const activeAssignSecId = props.sections.some((s) => s.id === assignSecId)
+    ? assignSecId
+    : (props.sections[0]?.id || "");
+  const activeAssignSubId = props.subjects.some((s) => s.id === assignSubId)
+    ? assignSubId
+    : (props.subjects[0]?.id || "");
+  const activeStuUnitId = props.units.some((u) => u.id === stuUnitId) ? stuUnitId : (props.units[0]?.id || "");
+  const activeStuSecId = props.sections.some((s) => s.id === stuSecId) ? stuSecId : (props.sections[0]?.id || "");
 
   // CSV Import
   const [csvText, setCsvText] = useState(
@@ -430,6 +483,47 @@ export function AdminStudioClient(props: AdminStudioProps) {
                 <label className="block text-xs font-medium">State</label>
                 <input value={stateName} onChange={(e) => setStateName(e.target.value)} placeholder="e.g., Maharashtra" className="mt-1 w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm" />
               </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium">Complete Address</label>
+                <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Campus street address & pin code" className="mt-1 w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium">Principal / Director Name</label>
+                <input value={principalName} onChange={(e) => setPrincipalName(e.target.value)} placeholder="Dr. Principal Name" className="mt-1 w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium">Academic Year &amp; Website</label>
+                <div className="mt-1 grid grid-cols-2 gap-2">
+                  <input value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} placeholder="2026-27" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm" />
+                  <input value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://..." className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm" />
+                </div>
+              </div>
+              <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
+                {logoDataUrl ? (
+                  <Image unoptimized src={logoDataUrl} alt="Logo" width={40} height={40} className="h-10 w-10 rounded-lg border border-[var(--border)] bg-white object-cover" />
+                ) : null}
+                <label className="cursor-pointer rounded-lg border border-dashed border-[var(--border-strong)] bg-[var(--background)] px-3 py-2 text-xs font-medium hover:bg-white">
+                  {logoDataUrl ? "Replace Institution Logo" : "Upload Institution Logo (PNG/JPG/SVG)"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      if (file.size > 400 * 1024) {
+                        setErrorMsg("Logo image must be under 400 KB.");
+                        return;
+                      }
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        if (typeof reader.result === "string") setLogoDataUrl(reader.result);
+                      };
+                      reader.readAsDataURL(file);
+                    }}
+                  />
+                </label>
+              </div>
               <div>
                 <label className="block text-xs font-medium">Primary Brand Color</label>
                 <div className="mt-1 flex items-center gap-2">
@@ -476,6 +570,7 @@ export function AdminStudioClient(props: AdminStudioProps) {
                       name: instName,
                       shortCode,
                       logoText,
+                      logoDataUrl,
                       primaryColor,
                       accentColor,
                       tagline,
@@ -484,6 +579,10 @@ export function AdminStudioClient(props: AdminStudioProps) {
                       contactPhone,
                       city,
                       state: stateName,
+                      address,
+                      website,
+                      principalName,
+                      academicYear,
                       micrositeEnabled,
                     }),
                   "Institution details & branding saved live across Desktop and Mobile App.",
@@ -575,7 +674,7 @@ export function AdminStudioClient(props: AdminStudioProps) {
                 2. {props.institution.academic_mode === "SCHOOL" ? "Divisions" : "Semesters & Batches"}
               </h3>
               <div className="space-y-2">
-                <select value={secUnitId} onChange={(e) => setSecUnitId(e.target.value)} className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs">
+                <select value={activeSecUnitId} onChange={(e) => setSecUnitId(e.target.value)} className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs">
                   {props.units.length === 0 ? <option value="">Create a Standard/Course first</option> : null}
                   {props.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
                 </select>
@@ -584,10 +683,10 @@ export function AdminStudioClient(props: AdminStudioProps) {
                 <Button
                   size="sm"
                   variant="primary"
-                  disabled={busy || !secName.trim() || !secUnitId}
+                  disabled={busy || !secName.trim() || !activeSecUnitId}
                   onClick={() =>
                     void runAction(async () => {
-                      await postAdmin({ action: "ADD_SECTION", academicUnitId: secUnitId, name: secName, semesterLabel: semLabel });
+                      await postAdmin({ action: "ADD_SECTION", academicUnitId: activeSecUnitId, name: secName, semesterLabel: semLabel });
                       setSecName("");
                     }, "Added division/batch.")
                   }
@@ -608,7 +707,7 @@ export function AdminStudioClient(props: AdminStudioProps) {
             <PanelCard className="space-y-3">
               <h3 className="text-sm font-semibold">3. Subjects &amp; Credits</h3>
               <div className="space-y-2">
-                <select value={subUnitId} onChange={(e) => setSubUnitId(e.target.value)} className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs">
+                <select value={activeSubUnitId} onChange={(e) => setSubUnitId(e.target.value)} className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs">
                   {props.units.length === 0 ? <option value="">Create a Standard/Course first</option> : null}
                   {props.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
                 </select>
@@ -619,10 +718,10 @@ export function AdminStudioClient(props: AdminStudioProps) {
                 <Button
                   size="sm"
                   variant="primary"
-                  disabled={busy || !subCode.trim() || !subName.trim() || !subUnitId}
+                  disabled={busy || !subCode.trim() || !subName.trim() || !activeSubUnitId}
                   onClick={() =>
                     void runAction(async () => {
-                      await postAdmin({ action: "ADD_SUBJECT", academicUnitId: subUnitId, code: subCode, name: subName, maxMarks: 100, passMarks: 35, credits: 4 });
+                      await postAdmin({ action: "ADD_SUBJECT", academicUnitId: activeSubUnitId, code: subCode, name: subName, maxMarks: 100, passMarks: 35, credits: 4 });
                       setSubCode("");
                       setSubName("");
                     }, "Added subject.")
@@ -689,28 +788,36 @@ export function AdminStudioClient(props: AdminStudioProps) {
             </p>
             <div className="grid gap-2.5 sm:grid-cols-2">
               <input value={stuName} onChange={(e) => setStuName(e.target.value)} placeholder="Student Full Name *" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
-              <input value={stuAdmNo} onChange={(e) => setStuAdmNo(e.target.value)} placeholder="Admission No * (ADM-101)" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+              <input value={stuAdmNo} onChange={(e) => setStuAdmNo(e.target.value)} placeholder="Admission No (optional auto)" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
               <input value={stuRollNo} onChange={(e) => setStuRollNo(e.target.value)} placeholder="Roll No * (101)" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
-              <input type="email" value={stuEmail} onChange={(e) => setStuEmail(e.target.value)} placeholder="Student Login Email *" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
-              <select value={stuUnitId} onChange={(e) => setStuUnitId(e.target.value)} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
+              <input type="email" value={stuEmail} onChange={(e) => setStuEmail(e.target.value)} placeholder="Student Email (optional auto)" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+              <select value={activeStuUnitId} onChange={(e) => setStuUnitId(e.target.value)} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
                 <option value="">Select Standard / Course *</option>
                 {props.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </select>
-              <select value={stuSecId} onChange={(e) => setStuSecId(e.target.value)} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
+              <select value={activeStuSecId} onChange={(e) => setStuSecId(e.target.value)} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
                 <option value="">Select Division / Batch *</option>
                 {props.sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
-              <input value={stuPhone} onChange={(e) => setStuPhone(e.target.value)} placeholder="Student/Home Phone" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
-              <input type="password" value={stuPassword} onChange={(e) => setStuPassword(e.target.value)} placeholder="Student Password (optional auto)" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+              <input type="date" value={stuDob} onChange={(e) => setStuDob(e.target.value)} title="Date of Birth" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+              <select value={stuGender} onChange={(e) => setStuGender(e.target.value)} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+              </select>
+              <input value={stuPhone} onChange={(e) => setStuPhone(e.target.value)} placeholder="Student Mobile Number" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+              <input value={stuAddress} onChange={(e) => setStuAddress(e.target.value)} placeholder="Home Address" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+              <input type="password" value={stuPassword} onChange={(e) => setStuPassword(e.target.value)} placeholder="Password (empty = auto 12-char)" className="sm:col-span-2 rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
             </div>
 
             <div className="border-t border-[var(--border)] pt-3 space-y-2.5">
-              <div className="text-xs font-semibold">Verified Parent / Guardian (Optional)</div>
+              <div className="text-xs font-semibold">Verified Parent / Guardian Details (Generates Separate Parent 10-Digit ID)</div>
               <div className="grid gap-2.5 sm:grid-cols-2">
-                <input value={parentName} onChange={(e) => setParentName(e.target.value)} placeholder="Parent Full Name" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
-                <input type="email" value={parentEmail} onChange={(e) => setParentEmail(e.target.value)} placeholder="Parent Login Email" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+                <input value={parentName} onChange={(e) => setParentName(e.target.value)} placeholder="Parent / Guardian Name" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+                <input value={parentMobile} onChange={(e) => setParentMobile(e.target.value)} placeholder="Parent Mobile Number" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+                <input type="email" value={parentEmail} onChange={(e) => setParentEmail(e.target.value)} placeholder="Parent Email (optional auto)" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
                 <input value={parentRel} onChange={(e) => setParentRel(e.target.value)} placeholder="Relationship (Mother/Father)" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
-                <input type="password" value={parentPassword} onChange={(e) => setParentPassword(e.target.value)} placeholder="Parent Password (optional auto)" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+                <input type="password" value={parentPassword} onChange={(e) => setParentPassword(e.target.value)} placeholder="Parent Password (empty = auto 12-char)" className="sm:col-span-2 rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
               </div>
               <label className="flex items-center gap-2 text-xs font-medium">
                 <input type="checkbox" checked={attachFees} onChange={(e) => setAttachFees(e.target.checked)} />
@@ -721,48 +828,55 @@ export function AdminStudioClient(props: AdminStudioProps) {
             <Button
               size="sm"
               variant="primary"
-              disabled={busy || !stuName.trim() || !stuAdmNo.trim() || !stuRollNo.trim() || !stuEmail.trim() || !stuUnitId || !stuSecId}
+              disabled={busy || !stuName.trim() || !stuRollNo.trim() || !activeStuUnitId || !activeStuSecId}
               onClick={() =>
                 void runAction(async () => {
                   const res = await postAdmin({
                     action: "ADD_STUDENT_WITH_PARENT",
                     fullName: stuName,
-                    admissionNo: stuAdmNo,
+                    admissionNo: stuAdmNo.trim(),
                     rollNo: stuRollNo,
-                    academicUnitId: stuUnitId,
-                    sectionBatchId: stuSecId,
-                    email: stuEmail,
+                    academicUnitId: activeStuUnitId,
+                    sectionBatchId: activeStuSecId,
+                    dateOfBirth: stuDob,
+                    gender: stuGender,
+                    address: stuAddress,
+                    email: stuEmail.trim(),
                     phone: stuPhone,
                     studentPassword: stuPassword.trim() || undefined,
                     createStudentLogin: true,
                     parentName,
+                    parentMobile,
                     parentEmail: parentEmail.trim(),
                     relationship: parentRel,
                     parentPassword: parentPassword.trim() || undefined,
-                    createParentLogin: Boolean(parentEmail.trim()),
+                    createParentLogin: Boolean(parentEmail.trim() || parentName.trim() || parentMobile.trim()),
                     attachFees,
                   });
                   const parts = [
-                    `Student Login: ${res.studentEmail}${res.studentTempPassword ? ` | Pass: ${res.studentTempPassword}` : " (existing account)"}`,
+                    `Student 10-Digit Login ID: ${res.studentLoginId} (${res.studentEmail})${res.studentTempPassword ? ` | 12-Char Pass: ${res.studentTempPassword}` : ""}`,
                   ];
-                  if (res.parentEmail) {
+                  if (res.parentLoginId) {
                     parts.push(
-                      `Parent Login: ${res.parentEmail}${res.parentTempPassword ? ` | Pass: ${res.parentTempPassword}` : " (existing account)"}`,
+                      `Parent 10-Digit Login ID: ${res.parentLoginId}${res.parentTempPassword ? ` | 12-Char Pass: ${res.parentTempPassword}` : ""}`,
                     );
                   }
                   setCredentialCard(parts.join("  •  "));
                   setStuName("");
                   setStuAdmNo("");
                   setStuRollNo("");
+                  setStuDob("");
+                  setStuAddress("");
                   setStuEmail("");
                   setStuPassword("");
                   setParentName("");
+                  setParentMobile("");
                   setParentEmail("");
                   setParentPassword("");
-                }, "Student & Guardian enrolled and connected live to Mobile App & Portal!")
+                }, "Student & Verified Parent registered with 10-digit Login IDs & synced live!")
               }
             >
-              Enroll Student &amp; Sync Accounts
+              Enroll Student &amp; Generate 10-Digit IDs
             </Button>
           </PanelCard>
 
@@ -779,14 +893,36 @@ export function AdminStudioClient(props: AdminStudioProps) {
                     <div>
                       <div className="font-semibold">{st.full_name} ({st.admission_no})</div>
                       <div className="text-[var(--muted-foreground)]">
-                        {st.unit_name} · {st.section_name} · Roll {st.roll_no} · {st.email}
+                        {st.unit_name} · {st.section_name} · Roll {st.roll_no} · Login ID:{" "}
+                        <span className="font-mono font-semibold text-[var(--foreground)]">{st.login_id || "—"}</span>
                       </div>
+                      {st.parent_name && (
+                        <div className="text-[11px] text-[var(--muted-foreground)]">
+                          Guardian: {st.parent_name} ({st.parent_mobile})
+                        </div>
+                      )}
                     </div>
-                    <div className="flex gap-1.5">
+                    <div className="flex items-center gap-1.5">
                       <StatusBadge tone={st.has_login === 1 ? "success" : "neutral"}>
-                        {st.has_login === 1 ? "App Login Active" : "No Login"}
+                        {st.has_login === 1 ? "Active ID" : "No Login"}
                       </StatusBadge>
                       {st.verified_guardians > 0 && <StatusBadge tone="primary">Verified Parent</StatusBadge>}
+                      {st.user_id && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void runAction(async () => {
+                              const r = await postAdmin({ action: "RESET_USER_PASSWORD", userId: st.user_id });
+                              setCredentialCard(
+                                `Password Reset -> Login ID: ${r.loginId} | Email: ${r.email} | New 12-Char Pass: ${r.tempPassword}`,
+                              );
+                            }, `Issued fresh 12-character temporary password for ${st.full_name}.`)
+                          }
+                          className="rounded border border-[var(--border)] px-2 py-1 text-[10px] font-semibold hover:bg-[var(--muted)]"
+                        >
+                          Reset Pass
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))
@@ -801,19 +937,21 @@ export function AdminStudioClient(props: AdminStudioProps) {
         <div className="space-y-6">
           <div className="grid gap-6 lg:grid-cols-12">
             <PanelCard className="space-y-4 lg:col-span-6">
-              <h3 className="text-base font-semibold">Add Teacher, Principal, Office Clerk or HR Employee</h3>
+              <h3 className="text-base font-semibold">Add &amp; Manage Teachers, Class Teachers, HODs, Accountants &amp; Staff</h3>
               <div className="grid gap-2 sm:grid-cols-2">
                 <input value={staffName} onChange={(e) => setStaffName(e.target.value)} placeholder="Full Name *" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
                 <input type="email" value={staffEmail} onChange={(e) => setStaffEmail(e.target.value)} placeholder="Email Address *" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+                <input value={staffEmpCode} onChange={(e) => setStaffEmpCode(e.target.value)} placeholder="Employee ID (e.g. EMP-101)" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+                <input value={staffMobile} onChange={(e) => setStaffMobile(e.target.value)} placeholder="Mobile Number" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
                 <select value={staffRole} onChange={(e) => setStaffRole(e.target.value)} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
-                  <option value="TEACHER">TEACHER (Faculty Web &amp; Mobile App)</option>
-                  <option value="OFFICE">OFFICE (Clerical Workspace &amp; Mobile)</option>
-                  <option value="PRINCIPAL">PRINCIPAL (Leadership &amp; Mobile)</option>
-                  <option value="HOD">HOD (Leadership Portal)</option>
-                  <option value="SUPERVISOR">SUPERVISOR (Leadership Portal)</option>
-                  <option value="MANAGEMENT">MANAGEMENT (Trustee Portal)</option>
-                  <option value="HR_MANAGER">HR_MANAGER (HR &amp; Payroll)</option>
-                  <option value="INSTITUTION_ADMIN">INSTITUTION_ADMIN (Desktop Admin)</option>
+                  <option value="TEACHER">TEACHER / Class Teacher</option>
+                  <option value="OFFICE">OFFICE (Accountant / Librarian / Clerk)</option>
+                  <option value="PRINCIPAL">PRINCIPAL (Full Leadership)</option>
+                  <option value="HOD">HOD (Department Head)</option>
+                  <option value="SUPERVISOR">SUPERVISOR</option>
+                  <option value="MANAGEMENT">MANAGEMENT (Trustee)</option>
+                  <option value="HR_MANAGER">HR_MANAGER</option>
+                  <option value="INSTITUTION_ADMIN">INSTITUTION_ADMIN</option>
                 </select>
                 {staffRole === "OFFICE" ? (
                   <select value={staffWorkspace} onChange={(e) => setStaffWorkspace(e.target.value)} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
@@ -829,12 +967,13 @@ export function AdminStudioClient(props: AdminStudioProps) {
                 ) : (
                   <input value={staffDept} onChange={(e) => setStaffDept(e.target.value)} placeholder="Department" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
                 )}
+                <input value={staffDesignation} onChange={(e) => setStaffDesignation(e.target.value)} placeholder="Designation (e.g. Senior Teacher)" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
                 <input
                   type="password"
                   value={staffPassword}
                   onChange={(e) => setStaffPassword(e.target.value)}
-                  placeholder="Initial Password (leave empty to auto-generate)"
-                  className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs sm:col-span-2"
+                  placeholder="Initial Password (empty = auto 12-char)"
+                  className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs"
                 />
               </div>
               <Button
@@ -851,31 +990,134 @@ export function AdminStudioClient(props: AdminStudioProps) {
                       portalRole: staffRole,
                       officeWorkspace: staffRole === "OFFICE" ? staffWorkspace : "NONE",
                       departmentName: staffDept,
-                      designation: staffRole,
+                      designation: staffDesignation || staffRole,
+                      employeeCode: staffEmpCode,
+                      mobileNumber: staffMobile,
                       canPublishResults: false,
                     });
                     setCredentialCard(
-                      `${res.portalRole} Account Created: ${res.email}${res.tempPassword ? ` | Onboarding Password: ${res.tempPassword}` : " (attached existing account)"} | Login URL: /mobile/login or /app/login`,
+                      `${res.portalRole} Account Created -> 10-Digit Login ID: ${res.loginId} | Email: ${res.email}${res.tempPassword ? ` | 12-Char Password: ${res.tempPassword}` : ""}`,
                     );
                     setStaffName("");
                     setStaffEmail("");
+                    setStaffEmpCode("");
+                    setStaffMobile("");
                     setStaffPassword("");
-                  }, "Staff account & workspace membership created.")
+                  }, "Staff account & 10-digit Login ID created.")
                 }
               >
                 Provision Employee Account
               </Button>
 
-              <div className="max-h-60 divide-y divide-[var(--border)] overflow-y-auto text-xs">
+              <div className="max-h-80 divide-y divide-[var(--border)] overflow-y-auto text-xs">
                 {props.memberships.map((m) => (
-                  <div key={m.id} className="flex items-center justify-between py-2">
-                    <div>
-                      <div className="font-semibold">{m.name}</div>
-                      <div className="text-[var(--muted-foreground)]">{m.email}</div>
+                  <div key={m.id} className="space-y-2 py-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="font-semibold">
+                          {m.name} {m.employee_code ? `(${m.employee_code})` : ""}
+                        </div>
+                        <div className="text-[var(--muted-foreground)]">
+                          ID: <span className="font-mono font-semibold text-[var(--foreground)]">{m.login_id || "—"}</span> · {m.email}
+                        </div>
+                        <div className="text-[11px] text-[var(--muted-foreground)]">
+                          {m.designation} • {m.department_name} {m.mobile_number ? `• ${m.mobile_number}` : ""}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <StatusBadge tone={m.status === "ACTIVE" ? "primary" : "danger"}>
+                          {m.status === "ACTIVE"
+                            ? m.office_workspace !== "NONE"
+                              ? m.office_workspace
+                              : m.portal_role
+                            : "DEACTIVATED"}
+                        </StatusBadge>
+                        {m.portal_role !== "STUDENT" && m.portal_role !== "PARENT" && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingStaffId(editingStaffId === m.id ? "" : m.id);
+                                setEditStaffName(m.name);
+                                setEditStaffDept(m.department_name);
+                                setEditStaffDesignation(m.designation);
+                                setEditStaffMobile(m.mobile_number);
+                              }}
+                              className="rounded border border-[var(--border)] px-2 py-1 text-[10px] font-semibold hover:bg-[var(--muted)]"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void runAction(
+                                  () =>
+                                    postAdmin({
+                                      action: "SET_STAFF_STATUS",
+                                      userId: m.user_id,
+                                      status: m.status === "ACTIVE" ? "INACTIVE" : "ACTIVE",
+                                    }),
+                                  m.status === "ACTIVE"
+                                    ? `Deactivated ${m.name} — active sessions revoked immediately.`
+                                    : `Reactivated ${m.name}.`,
+                                )
+                              }
+                              className="rounded border border-[var(--border)] px-2 py-1 text-[10px] font-semibold hover:bg-[var(--muted)]"
+                            >
+                              {m.status === "ACTIVE" ? "Deactivate" : "Reactivate"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void runAction(async () => {
+                                  const r = await postAdmin({ action: "RESET_USER_PASSWORD", userId: m.user_id });
+                                  setCredentialCard(
+                                    `Password Reset -> Login ID: ${r.loginId} | Email: ${r.email} | New 12-Char Pass: ${r.tempPassword}`,
+                                  );
+                                }, `Issued new 12-character temporary password for ${m.name}.`)
+                              }
+                              className="rounded border border-[var(--border)] px-2 py-1 text-[10px] font-semibold hover:bg-[var(--muted)]"
+                            >
+                              Reset Pass
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
-                    <StatusBadge tone="primary">
-                      {m.office_workspace !== "NONE" ? m.office_workspace : m.portal_role}
-                    </StatusBadge>
+
+                    {editingStaffId === m.id && (
+                      <div className="grid gap-2 rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 sm:grid-cols-4">
+                        <input value={editStaffName} onChange={(e) => setEditStaffName(e.target.value)} placeholder="Name" className="rounded border border-[var(--border)] bg-white px-2 py-1 text-xs" />
+                        <input value={editStaffDept} onChange={(e) => setEditStaffDept(e.target.value)} placeholder="Department" className="rounded border border-[var(--border)] bg-white px-2 py-1 text-xs" />
+                        <input value={editStaffDesignation} onChange={(e) => setEditStaffDesignation(e.target.value)} placeholder="Designation" className="rounded border border-[var(--border)] bg-white px-2 py-1 text-xs" />
+                        <div className="flex gap-1.5">
+                          <input value={editStaffMobile} onChange={(e) => setEditStaffMobile(e.target.value)} placeholder="Mobile" className="min-w-0 flex-1 rounded border border-[var(--border)] bg-white px-2 py-1 text-xs" />
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            onClick={() =>
+                              void runAction(async () => {
+                                await postAdmin({
+                                  action: "UPDATE_STAFF_USER",
+                                  membershipId: m.id,
+                                  name: editStaffName,
+                                  portalRole: m.portal_role,
+                                  officeWorkspace: m.office_workspace,
+                                  departmentName: editStaffDept,
+                                  designation: editStaffDesignation,
+                                  employeeCode: m.employee_code,
+                                  mobileNumber: editStaffMobile,
+                                  canPublishResults: m.can_publish_results === 1,
+                                });
+                                setEditingStaffId("");
+                              }, `Updated details for ${editStaffName}.`)
+                            }
+                          >
+                            Save
+                          </Button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -888,16 +1130,16 @@ export function AdminStudioClient(props: AdminStudioProps) {
                 Teachers only see classes and students assigned below in both Desktop Faculty Portal and the Mobile App.
               </p>
               <div className="space-y-2.5">
-                <select value={assignTeacherId} onChange={(e) => setAssignTeacherId(e.target.value)} className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
+                <select value={activeAssignTeacherId} onChange={(e) => setAssignTeacherId(e.target.value)} className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
                   <option value="">Select Teacher / HOD</option>
                   {teachersList.map((t) => <option key={t.user_id} value={t.user_id}>{t.name} ({t.email})</option>)}
                 </select>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  <select value={assignSecId} onChange={(e) => setAssignSecId(e.target.value)} className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
+                  <select value={activeAssignSecId} onChange={(e) => setAssignSecId(e.target.value)} className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
                     <option value="">Select Division / Batch</option>
                     {props.sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                   </select>
-                  <select value={assignSubId} onChange={(e) => setAssignSubId(e.target.value)} className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
+                  <select value={activeAssignSubId} onChange={(e) => setAssignSubId(e.target.value)} className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
                     <option value="">Select Subject</option>
                     {props.subjects.map((sub) => <option key={sub.id} value={sub.id}>{sub.code} — {sub.name}</option>)}
                   </select>
@@ -909,15 +1151,15 @@ export function AdminStudioClient(props: AdminStudioProps) {
                 <Button
                   size="sm"
                   variant="primary"
-                  disabled={busy || !assignTeacherId || !assignSecId || !assignSubId}
+                  disabled={busy || !activeAssignTeacherId || !activeAssignSecId || !activeAssignSubId}
                   onClick={() =>
                     void runAction(
                       () =>
                         postAdmin({
                           action: "ASSIGN_TEACHER",
-                          teacherUserId: assignTeacherId,
-                          sectionBatchId: assignSecId,
-                          subjectId: assignSubId,
+                          teacherUserId: activeAssignTeacherId,
+                          sectionBatchId: activeAssignSecId,
+                          subjectId: activeAssignSubId,
                           setAsClassLead: assignAsLead,
                         }),
                       "Assigned Teacher to class & subject (live in Faculty Portal and Mobile App).",

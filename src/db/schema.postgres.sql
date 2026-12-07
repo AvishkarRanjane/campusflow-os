@@ -11,7 +11,11 @@ CREATE TABLE IF NOT EXISTS "user" (
   "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   "twoFactorEnabled" BOOLEAN DEFAULT FALSE,
   "platformRole" TEXT NOT NULL DEFAULT 'CUSTOMER',
-  "activeInstitutionId" TEXT
+  "activeInstitutionId" TEXT,
+  "loginId" TEXT UNIQUE,
+  "mustChangePassword" BOOLEAN NOT NULL DEFAULT FALSE,
+  "mobileNumber" TEXT NOT NULL DEFAULT '',
+  "isActive" BOOLEAN NOT NULL DEFAULT TRUE
 );
 
 CREATE TABLE IF NOT EXISTS "session" (
@@ -75,6 +79,12 @@ CREATE TABLE IF NOT EXISTS institutions (
   custom_domain TEXT NOT NULL DEFAULT '',
   city TEXT NOT NULL DEFAULT '',
   state TEXT NOT NULL DEFAULT '',
+  address TEXT NOT NULL DEFAULT '',
+  website TEXT NOT NULL DEFAULT '',
+  principal_name TEXT NOT NULL DEFAULT '',
+  academic_year TEXT NOT NULL DEFAULT '2026-27',
+  logo_data_url TEXT NOT NULL DEFAULT '',
+  institution_code TEXT NOT NULL DEFAULT '',
   contact_email TEXT NOT NULL DEFAULT '',
   contact_phone TEXT NOT NULL DEFAULT '',
   account_manager TEXT NOT NULL DEFAULT 'Rohan Deshmukh',

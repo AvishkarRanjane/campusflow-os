@@ -12,6 +12,9 @@ async function LeadershipLayoutLoader({ children }: { children: React.ReactNode 
 
   const nav = [
     { href: "/app/leadership", label: "Leadership Overview & Approvals" },
+    ...(ctx.membership.portal_role === "PRINCIPAL"
+      ? [{ href: "/app/institution-admin/studio", label: "Manage Staff, Classes & Branding" }]
+      : []),
     { href: "/app/automation", label: "Automation Control" },
     { href: "/app/hr", label: "Employee Self-Service" },
   ];

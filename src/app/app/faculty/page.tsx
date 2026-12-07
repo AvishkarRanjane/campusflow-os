@@ -6,6 +6,7 @@ import { getErpContext } from "@/lib/auth-helpers";
 import { InlineCallout, KpiTile, PanelCard, StatusBadge } from "@/components/ui/primitives";
 import { ErpActionButton } from "@/components/erp/PortalActionWidgets";
 import {
+  ClassTeacherStudentPanel,
   FacultyAttendanceBoard,
   FacultyHomeworkForm,
   FacultyMarksEntryForm,
@@ -26,6 +27,7 @@ export default async function FacultyDashboardPage({
 
   const assignments = queryAll<{
     id: string;
+    academic_unit_id: string;
     section_batch_id: string;
     subject_id: string;
     section_name: string;
@@ -33,7 +35,7 @@ export default async function FacultyDashboardPage({
     unit_name: string;
   }>(
     db,
-    `SELECT ta.id, ta.section_batch_id, ta.subject_id, sb.name AS section_name, sub.name AS subject_name, au.name AS unit_name
+    `SELECT ta.id, sb.academic_unit_id, ta.section_batch_id, ta.subject_id, sb.name AS section_name, sub.name AS subject_name, au.name AS unit_name
      FROM teacher_assignments ta
      JOIN section_batches sb ON sb.id = ta.section_batch_id
      JOIN academic_units au ON au.id = sb.academic_unit_id
@@ -44,13 +46,14 @@ export default async function FacultyDashboardPage({
 
   const activeAssignment =
     assignments.find((a) => a.id === sp.assignment) || assignments[0] || null;
+  const primaryUnit = activeAssignment?.academic_unit_id || "";
   const primarySec = activeAssignment?.section_batch_id || "";
   const primarySub = activeAssignment?.subject_id || "";
 
   const students = primarySec
-    ? queryAll<{ id: string; roll_no: string; full_name: string }>(
+    ? queryAll<{ id: string; roll_no: string; full_name: string; login_id: string; parent_name: string; parent_mobile: string }>(
         db,
-        `SELECT id, roll_no, full_name FROM students WHERE institution_id = ? AND section_batch_id = ? ORDER BY roll_no ASC`,
+        `SELECT id, roll_no, full_name, login_id, parent_name, parent_mobile FROM students WHERE institution_id = ? AND section_batch_id = ? ORDER BY roll_no ASC`,
         [instId, primarySec],
       )
     : [];
@@ -128,6 +131,14 @@ export default async function FacultyDashboardPage({
             <FacultyMarksEntryForm exams={exams} students={students} subjects={subjects} />
             <FacultyHomeworkForm sectionBatchId={primarySec} subjectId={primarySub} />
           </div>
+
+          <ClassTeacherStudentPanel
+            academicUnitId={primaryUnit}
+            unitName={activeAssignment.unit_name}
+            sectionBatchId={primarySec}
+            sectionName={activeAssignment.section_name}
+            students={students}
+          />
         </>
       )}
 

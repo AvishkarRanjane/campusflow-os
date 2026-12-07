@@ -54,16 +54,24 @@ export async function loadAdminStudioData() {
     user_id: string;
     name: string;
     email: string;
+    login_id: string;
     portal_role: string;
     office_workspace: string;
     department_name: string;
     designation: string;
+    employee_code: string;
+    mobile_number: string;
+    can_publish_results: number;
+    status: string;
   }>(
     db,
-    `SELECT m.id, m.user_id, u.name, u.email, m.portal_role, m.office_workspace, m.department_name, m.designation
+    `SELECT m.id, m.user_id, u.name, u.email, COALESCE(u."loginId", '') AS login_id,
+            m.portal_role, m.office_workspace, m.department_name, m.designation,
+            m.employee_code, m.mobile_number, m.can_publish_results, m.status
      FROM institution_memberships m
      JOIN "user" u ON u.id = m.user_id
-     WHERE m.institution_id = ?`,
+     WHERE m.institution_id = ?
+     ORDER BY m.status ASC, u.name ASC`,
     [instId],
   );
   const teacherAssignments = queryAll<{
@@ -91,17 +99,27 @@ export async function loadAdminStudioData() {
   );
   const students = queryAll<{
     id: string;
+    user_id: string | null;
     admission_no: string;
     full_name: string;
     email: string;
+    phone: string;
     roll_no: string;
+    login_id: string;
+    date_of_birth: string;
+    gender: string;
+    address: string;
+    parent_name: string;
+    parent_mobile: string;
+    parent_email: string;
     unit_name: string;
     section_name: string;
     has_login: number;
     verified_guardians: number;
   }>(
     db,
-    `SELECT s.id, s.admission_no, s.full_name, s.email, s.roll_no,
+    `SELECT s.id, s.user_id, s.admission_no, s.full_name, s.email, s.phone, s.roll_no, s.login_id,
+            s.date_of_birth, s.gender, s.address, s.parent_name, s.parent_mobile, s.parent_email,
             au.name AS unit_name, sb.name AS section_name,
             CASE WHEN s.user_id IS NOT NULL THEN 1 ELSE 0 END AS has_login,
             (SELECT COUNT(*) FROM guardian_links gl WHERE gl.student_id = s.id AND gl.verified = 1) AS verified_guardians
