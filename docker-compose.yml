@@ -1,0 +1,27 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: campusflow-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: campusflow
+      POSTGRES_PASSWORD: campusflow_dev_password
+      POSTGRES_DB: campusflow_os
+    ports:
+      - "5432:5432"
+    volumes:
+      - campusflow_pgdata:/var/lib/postgresql/data
+      - ./src/db/schema.postgres.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+
+  redis:
+    image: redis:7-alpine
+    container_name: campusflow-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - campusflow_redisdata:/data
+
+volumes:
+  campusflow_pgdata:
+  campusflow_redisdata:

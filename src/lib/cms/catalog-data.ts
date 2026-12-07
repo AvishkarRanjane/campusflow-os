@@ -1,0 +1,153 @@
+export const FEATURE_CATALOG = [
+  {
+    slug: "student-management",
+    title: "Student & Parent Hub",
+    summary: "Unified academic profiles, verified guardian child-switching, consent approvals, and digital document vaults.",
+    owner: "Office & Registrar (Full) • Parents/Students (Verified View)",
+    highlights: [
+      "Separated Student and Verified Parent interfaces under one login",
+      "Strict guardian verification gate preventing unauthorized access",
+      "Admission records, promotion/progression history, and digital vault",
+      "Medical notes & government IDs protected behind role & scoped access controls",
+    ],
+  },
+  {
+    slug: "attendance",
+    title: "Attendance & Hardware Sync",
+    summary: "Manual class marking, RFID gate taps, and face-recognition event review with time-windowed corrections.",
+    owner: "Teacher (Assigned Classes) • Leadership (Approvals)",
+    highlights: [
+      "Daily & subject-wise Present / Absent / Late tracking",
+      "RFID & face recognition scan review queue",
+      "Configurable correction window (e.g. 48h) + Principal/Office approval trail",
+      "Automated absentee parent notification triggers with duplicate prevention",
+    ],
+  },
+  {
+    slug: "fees",
+    title: "Fees & Finance Ledger",
+    summary: "Installment schedules, online/UPI/cash/cheque reconciliation, concessions, refunds, and instant GST receipts.",
+    owner: "Accountant Workspace (Full) • Management (Analytics)",
+    highlights: [
+      "Dynamic fee heads mapped to Standards or College Semesters",
+      "Online gateway & offline cash/cheque entry with reconciliation",
+      "Scholarship concessions, dispute tracking, and instant PDF receipts",
+      "Scheduled overdue fee reminders routed to verified guardians",
+    ],
+  },
+  {
+    slug: "examination",
+    title: "Examinations & Results",
+    summary: "Exam timetables, hall tickets, CSV/faculty marks entry, Principal approval lock, and Report or Grade Cards.",
+    owner: "Exam Clerk & Faculty (Entry) • Principal (Publication Auth)",
+    highlights: [
+      "Internal, practical & theory marks entry per assigned subject",
+      "Automatic switch between School Report Card and College CGPA Grade Card",
+      "Seating plans, downloadable hall tickets, and revaluation requests",
+      "Hard publication lock until Principal authorizes release",
+    ],
+  },
+  {
+    slug: "automation",
+    title: "Central Automation Engine",
+    summary: "Shared workflow engine with role-scoped rules for absentee alerts, fee reminders, PTM notices, and backups.",
+    owner: "Role-Scoped (Office, Teacher, Principal, IT Admin)",
+    highlights: [
+      "Idempotent duplicate event prevention via dedup keys",
+      "WhatsApp Business, SMS, Email & Push multi-channel dispatch",
+      "Retry queue and delivery audit logs per institution",
+      "Configurable per institution right inside Admin Studio",
+    ],
+  },
+  {
+    slug: "transport",
+    title: "Transport, Library & Assets",
+    summary: "Dedicated clerical desks for Bus/Shuttle fleet tracking, barcode library circulation, and lab inventory.",
+    owner: "Transport Manager • Librarian • Inventory Officer",
+    highlights: [
+      "Route & vehicle allocation with driver/attendant details & fee mapping",
+      "Live route status and parent pickup/drop schedules",
+      "Barcode/QR book issue, return, and overdue tracking",
+      "Laboratory equipment allocation and campus asset maintenance logs",
+    ],
+  },
+  {
+    slug: "hr-payroll",
+    title: "HR, Payroll & Self-Service",
+    summary: "Dedicated HR Manager workspace paired with Employee Self-Service for payslips, leaves, and bank updates.",
+    owner: "HR Manager (Admin) • All Staff (Self-Service Only)",
+    highlights: [
+      "Recruitment pipeline, onboarding checklists, and staff attendance",
+      "Salary structure setup, monthly payroll processing, and PDF payslips",
+      "Teachers access leaves & payslips without accessing HR administration",
+      "Bank detail edits routed through explicit HR approval workflow",
+    ],
+  },
+  {
+    slug: "ai-analytics",
+    title: "Institutional Intelligence & Setup Studio",
+    summary: "Executive revenue, attendance, and syllabus analytics plus no-code institutional setup from Admin Studio.",
+    owner: "Leadership & Trustees (Analytics) • Institution Admin (Studio)",
+    highlights: [
+      "5-Minute Institutional Setup Wizard for newly provisioned campuses",
+      "Live editor for School/College Mode, subjects, fees, grading & roles",
+      "Department comparison, low-attendance risk, and collection trends",
+      "CSV/Excel bulk onboarding dry-run validator",
+    ],
+  },
+] as const;
+
+export const SOLUTION_CATALOG = [
+  {
+    slug: "schools",
+    title: "K-12 Schools",
+    mode: "SCHOOL" as const,
+    hierarchy: "School -> Academic Year -> Standard -> Division -> Class Teacher -> Subjects -> Students",
+    summary: "Built for primary, secondary, and senior schools requiring Class Teacher ownership, parent consent workflows, bus safety, and annual report cards.",
+    workflows: [
+      "Daily morning & period attendance with automated guardian alerts",
+      "Class Teacher PTM scheduling and medical leave review",
+      "Term/Annual report card generation with custom grade bands",
+      "School Bus corridor tracking and attendant safety details",
+    ],
+  },
+  {
+    slug: "junior-colleges",
+    title: "Junior Colleges",
+    mode: "COLLEGE" as const,
+    hierarchy: "College -> Academic Year -> Stream/Course -> Year -> Batch -> Coordinator -> Subjects",
+    summary: "Streamlines Science, Commerce & Arts streams with practical lab batches, board attendance compliance, and merit-list admissions.",
+    workflows: [
+      "Online merit-list admissions & document verification desk",
+      "Practical batch splitting and subject-wise attendance shortages",
+      "Internal + Practical marks compilation with Principal sign-off",
+      "Parent & Student meeting scheduling with SMS/Email notices",
+    ],
+  },
+  {
+    slug: "degree-colleges",
+    title: "Degree Colleges",
+    mode: "COLLEGE" as const,
+    hierarchy: "College -> Academic Year -> Course -> Department -> Semester -> Division -> Subjects",
+    summary: "Department-driven governance for HODs, faculty workload allocation, credit-based semester examinations, and alumni engagement.",
+    workflows: [
+      "HOD department oversight across syllabus completion and teacher load",
+      "Credit-weighted SGPA/CGPA computation and semester grade cards",
+      "Placement & external partner portal + alumni directory",
+      "Registrar transfer, migration & bonafide certificate desk",
+    ],
+  },
+  {
+    slug: "engineering-colleges",
+    title: "Engineering & Technical Campuses",
+    mode: "COLLEGE" as const,
+    hierarchy: "Institute -> Academic Year -> Program -> Department -> Semester -> Batch -> Credits",
+    summary: "Supports multi-department labs, inventory tracking, hybrid/self-hosted campus deployment, and strict departmental RBAC.",
+    workflows: [
+      "Hybrid or Self-Hosted Docker deployment inside campus infrastructure",
+      "Lab asset inventory & equipment allocation per engineering dept",
+      "Semester progression, backlog handling & invigilation duty allocation",
+      "Trustee executive finance & budget-vs-actual dashboards",
+    ],
+  },
+] as const;
