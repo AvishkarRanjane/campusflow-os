@@ -4,13 +4,13 @@
 
 **Full-Stack School & College ERP, Commercial Onboarding Platform, and No-Code Admin Studio**
 
-[![Live Website](https://img.shields.io/badge/Live%20Website-campusflow--os.vercel.app-0F4C5C?style=for-the-badge&logo=vercel&logoColor=white)](https://campusflow-os.vercel.app)
+[![Live Website](https://img.shields.io/badge/Live%20Website-campusflow--os--green.vercel.app-0F4C5C?style=for-the-badge&logo=vercel&logoColor=white)](https://campusflow-os-green.vercel.app)
 [![Node.js](https://img.shields.io/badge/Node.js-24.x-0F4C5C?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Next.js](https://img.shields.io/badge/Next.js-16.5%20App%20Router-141918?style=flat-square&logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-0F4C5C?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-B44D12?style=flat-square)](./LICENSE)
 
-**[Visit Live Platform](https://campusflow-os.vercel.app)** · **[Interactive Live Sandbox](https://campusflow-os.vercel.app/demo)** · **[Plans & ROI Calculator](https://campusflow-os.vercel.app/pricing)** · **[Architecture Docs](./docs/ARCHITECTURE.md)**
+**[Visit Live Platform](https://campusflow-os-green.vercel.app)** · **[Interactive Live Sandbox](https://campusflow-os-green.vercel.app/demo)** · **[Plans & ROI Calculator](https://campusflow-os-green.vercel.app/pricing)** · **[Architecture Docs](./docs/ARCHITECTURE.md)**
 
 </div>
 
@@ -79,6 +79,7 @@
 │   └── tests/                    # Vitest unit/integration suites & Playwright responsive E2E
 ├── .env.example                  # Sanitized environment template (no real credentials)
 ├── .gitignore                    # Excludes .env*, .vercel, SQLite DBs & build artifacts
+├── .vercelignore                 # Excludes local .env and data files from Vercel uploads
 ├── docker-compose.yml            # Self-hosted PostgreSQL 16 + Redis 7 production topology
 ├── Dockerfile                    # Container build definition
 ├── next.config.ts                # Next.js 16 configuration, tracing & security headers
