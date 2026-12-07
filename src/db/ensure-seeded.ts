@@ -1,14 +1,19 @@
 import { getDb } from "./client";
 import { seedDatabase } from "./seed-data";
 
-let seedPromise: Promise<void> | null = null;
+declare global {
+  var __campusflowSeedPromise: Promise<void> | undefined;
+}
 
 export async function ensureSeeded(): Promise<void> {
-  if (!seedPromise) {
-    seedPromise = (async () => {
+  if (!globalThis.__campusflowSeedPromise) {
+    globalThis.__campusflowSeedPromise = (async () => {
       const db = getDb();
       await seedDatabase(db);
-    })();
+    })().catch((err) => {
+      globalThis.__campusflowSeedPromise = undefined;
+      throw err;
+    });
   }
-  await seedPromise;
+  await globalThis.__campusflowSeedPromise;
 }

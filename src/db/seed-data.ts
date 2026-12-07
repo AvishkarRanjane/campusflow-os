@@ -5,17 +5,33 @@ import { signLicensePayload } from "../lib/licensing";
 import { getSeedRolePasswords } from "../lib/demo-auth";
 
 export async function seedDatabase(db: DatabaseSync): Promise<{ seeded: boolean }> {
-  const existing = queryOne<{ cnt: number }>(db, `SELECT COUNT(*) AS cnt FROM pricing_plans`);
-  if (existing && existing.cnt > 0) {
+  const cleanInstall = process.env.CAMPUSFLOW_CLEAN_INSTALL === "true";
+  const alreadySeeded = () => {
+    const plans = queryOne<{ cnt: number }>(db, `SELECT COUNT(*) AS cnt FROM pricing_plans`);
+    if (plans && plans.cnt > 0) return true;
+    if (!cleanInstall) {
+      const insts = queryOne<{ cnt: number }>(db, `SELECT COUNT(*) AS cnt FROM institutions`);
+      if (insts && insts.cnt > 0) return true;
+    }
+    return false;
+  };
+
+  if (alreadySeeded()) {
     return { seeded: false };
   }
 
-  const cleanInstall = process.env.CAMPUSFLOW_CLEAN_INSTALL === "true";
   const now = "2026-12-07T04:30:00.000Z";
   const { sellerPassword, customerPassword, campusPassword } = getSeedRolePasswords();
   const sellerHash = await hashPassword(sellerPassword);
   const customerHash = await hashPassword(customerPassword);
   const campusHash = await hashPassword(campusPassword);
+
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    if (alreadySeeded()) {
+      db.exec("COMMIT");
+      return { seeded: false };
+    }
 
   const createUser = (
     id: string,
@@ -66,6 +82,7 @@ export async function seedDatabase(db: DatabaseSync): Promise<{ seeded: boolean 
        VALUES ('cms_hero', 'homepage_hero', 'Home', 'One Platform for Classrooms, Offices, Fees, and Campus Governance', 'Eight role-isolated workspaces, an automated attendance and fee engine, and a five-minute Admin Studio built for K-12 schools and degree colleges.', '{"primaryCta":"Request a Demo","secondaryCta":"Explore Interactive Demo"}', 'seller@campusflow.in', ?)`,
       [now],
     );
+    db.exec("COMMIT");
     return { seeded: true };
   }
 
@@ -505,5 +522,10 @@ export async function seedDatabase(db: DatabaseSync): Promise<{ seeded: boolean 
   // Initial Audit Log
   execute(db, `INSERT INTO audit_logs (id, institution_id, actor_user_id, actor_role, action, target_type, target_id, details_json, created_at) VALUES ('aud_init_1', 'inst_greenwood', 'usr_gw_admin', 'INSTITUTION_ADMIN', 'INSTITUTION_INITIALIZED', 'Institution', 'inst_greenwood', '{"mode":"SCHOOL","setupCompleted":true}', ?)`, [now]);
 
+  db.exec("COMMIT");
   return { seeded: true };
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
 }
