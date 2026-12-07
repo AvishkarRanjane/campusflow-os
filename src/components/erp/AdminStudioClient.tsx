@@ -1,59 +1,123 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  BookOpen,
   CheckCircle2,
   Database,
+  GraduationCap,
   Layers,
   Loader2,
   Palette,
   Settings2,
-  Sparkles,
+  Smartphone,
   Users,
 } from "lucide-react";
 import { Button, InlineCallout, PanelCard, StatusBadge } from "@/components/ui/primitives";
 import { STARTER_TEMPLATES } from "@/lib/academic-mode";
 
 export interface AdminStudioProps {
-  initialTab?: "wizard" | "identity" | "hierarchy" | "policies" | "modules" | "users" | "csv";
+  initialTab?: string;
   institution: {
     id: string;
     slug: string;
     name: string;
     short_code: string;
-    academic_mode: "SCHOOL" | "COLLEGE";
+    institution_type: string;
+    academic_mode: string;
     logo_text: string;
     primary_color: string;
     accent_color: string;
     custom_domain: string;
     contact_email: string;
     contact_phone: string;
+    city: string;
+    state: string;
     setup_completed: number;
   };
   config: Record<string, unknown>;
   enabledModules: string[];
   units: Array<{ id: string; name: string; kind: string; department_name: string }>;
-  sections: Array<{ id: string; academic_unit_id: string; name: string; semester_label: string }>;
-  subjects: Array<{ id: string; academic_unit_id: string; code: string; name: string; max_marks: number; pass_marks: number; credits: number }>;
-  feeStructures: Array<{ id: string; title: string; category: string; amount: number; installment_label: string }>;
-  memberships: Array<{ id: string; name: string; email: string; portal_role: string; office_workspace: string; department_name: string; designation: string }>;
+  sections: Array<{
+    id: string;
+    academic_unit_id: string;
+    name: string;
+    semester_label: string;
+    class_lead_user_id: string | null;
+  }>;
+  subjects: Array<{
+    id: string;
+    academic_unit_id: string;
+    code: string;
+    name: string;
+    max_marks: number;
+    pass_marks: number;
+    credits: number;
+  }>;
+  feeStructures: Array<{
+    id: string;
+    title: string;
+    category: string;
+    amount: number;
+    installment_label: string;
+  }>;
+  memberships: Array<{
+    id: string;
+    user_id: string;
+    name: string;
+    email: string;
+    portal_role: string;
+    office_workspace: string;
+    department_name: string;
+    designation: string;
+  }>;
+  teacherAssignments: Array<{
+    id: string;
+    teacher_user_id: string;
+    teacher_name: string;
+    section_batch_id: string;
+    section_name: string;
+    unit_name: string;
+    subject_id: string;
+    subject_code: string;
+    subject_name: string;
+  }>;
+  students: Array<{
+    id: string;
+    admission_no: string;
+    full_name: string;
+    email: string;
+    roll_no: string;
+    unit_name: string;
+    section_name: string;
+    has_login: number;
+    verified_guardians: number;
+  }>;
+  examinations: Array<{
+    id: string;
+    title: string;
+    exam_type: string;
+    exam_date: string;
+    status: string;
+  }>;
   customRoles: Array<{ id: string; name: string; description: string; permissions_json: string }>;
 }
 
 const ALL_MODULES = [
   { id: "student", label: "Student & Parent Hub" },
   { id: "academics", label: "Academics & Syllabus" },
-  { id: "attendance", label: "Attendance & Hardware" },
-  { id: "exams", label: "Examinations & Results" },
+  { id: "attendance", label: "Attendance (Manual / RFID / Face)" },
+  { id: "exams", label: "Examinations & Report Cards" },
   { id: "fees", label: "Fees & Finance Ledger" },
   { id: "hr", label: "HR, Payroll & Self-Service" },
   { id: "transport", label: "Transport Fleet & GPS" },
-  { id: "library", label: "Library & Barcode" },
-  { id: "inventory", label: "Lab & Asset Inventory" },
-  { id: "documents", label: "Certificates & Vault" },
+  { id: "library", label: "Library Circulation" },
+  { id: "inventory", label: "Labs & Asset Inventory" },
+  { id: "documents", label: "Bonafide / Leaving Certificates" },
   { id: "automation", label: "Central Automation Engine" },
-  { id: "ai_analytics", label: "Executive & AI Analytics" },
+  { id: "ai_analytics", label: "Executive BI Analytics" },
 ];
 
 async function postAdmin(payload: Record<string, unknown>) {
@@ -73,6 +137,7 @@ export function AdminStudioClient(props: AdminStudioProps) {
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const [credentialCard, setCredentialCard] = useState<string>("");
 
   // Identity state
   const [instName, setInstName] = useState(props.institution.name);
@@ -84,9 +149,11 @@ export function AdminStudioClient(props: AdminStudioProps) {
   const [customDomain, setCustomDomain] = useState(props.institution.custom_domain);
   const [contactEmail, setContactEmail] = useState(props.institution.contact_email);
   const [contactPhone, setContactPhone] = useState(props.institution.contact_phone);
+  const [city, setCity] = useState(props.institution.city);
+  const [stateName, setStateName] = useState(props.institution.state);
   const [micrositeEnabled, setMicrositeEnabled] = useState(props.config.micrositeEnabled !== false);
 
-  // Hierarchy builders
+  // Hierarchy & Exam builders
   const [unitName, setUnitName] = useState("");
   const [unitDept, setUnitDept] = useState("General");
   const [secUnitId, setSecUnitId] = useState(props.units[0]?.id || "");
@@ -95,6 +162,9 @@ export function AdminStudioClient(props: AdminStudioProps) {
   const [subUnitId, setSubUnitId] = useState(props.units[0]?.id || "");
   const [subCode, setSubCode] = useState("");
   const [subName, setSubName] = useState("");
+  const [examTitle, setExamTitle] = useState("");
+  const [examType, setExamType] = useState("INTERNAL");
+  const [examDate, setExamDate] = useState("2027-02-15");
 
   // Policies & Templates
   const [attendanceThreshold, setAttendanceThreshold] = useState(Number(props.config.attendanceThreshold ?? 75));
@@ -113,25 +183,50 @@ export function AdminStudioClient(props: AdminStudioProps) {
     certMap.TRANSFER || "Transfer Certificate issued to {{studentName}} ({{admissionNo}}).",
   );
 
-  // Modules & Fee Heads
+  // Modules & Fee Structure
   const [modules, setModules] = useState<string[]>(props.enabledModules);
   const [feeTitle, setFeeTitle] = useState("");
   const [feeCategory, setFeeCategory] = useState("TUITION");
-  const [feeAmount, setFeeAmount] = useState(12000);
-  const [feeLabel, setFeeLabel] = useState("Term 1");
+  const [feeAmount, setFeeAmount] = useState(12500);
+  const [feeLabel, setFeeLabel] = useState("Term 2");
 
-  // Staff & Custom Roles
+  // Staff provisioning & Teacher assignments
   const [staffName, setStaffName] = useState("");
   const [staffEmail, setStaffEmail] = useState("");
+  const [staffPassword, setStaffPassword] = useState("");
   const [staffRole, setStaffRole] = useState("TEACHER");
-  const [staffWorkspace, setStaffWorkspace] = useState("NONE");
+  const [staffWorkspace, setStaffWorkspace] = useState("ADMISSION_CLERK");
   const [staffDept, setStaffDept] = useState("Academics");
+
+  const teachersList = props.memberships.filter(
+    (m) => m.portal_role === "TEACHER" || m.portal_role === "HOD",
+  );
+  const [assignTeacherId, setAssignTeacherId] = useState(teachersList[0]?.user_id || "");
+  const [assignSecId, setAssignSecId] = useState(props.sections[0]?.id || "");
+  const [assignSubId, setAssignSubId] = useState(props.subjects[0]?.id || "");
+  const [assignAsLead, setAssignAsLead] = useState(true);
+
+  // Student + Verified Parent provisioning
+  const [stuName, setStuName] = useState("");
+  const [stuAdmNo, setStuAdmNo] = useState("");
+  const [stuRollNo, setStuRollNo] = useState("");
+  const [stuEmail, setStuEmail] = useState("");
+  const [stuPhone, setStuPhone] = useState("");
+  const [stuUnitId, setStuUnitId] = useState(props.units[0]?.id || "");
+  const [stuSecId, setStuSecId] = useState(props.sections[0]?.id || "");
+  const [stuPassword, setStuPassword] = useState("");
+  const [parentName, setParentName] = useState("");
+  const [parentEmail, setParentEmail] = useState("");
+  const [parentRel, setParentRel] = useState("Guardian");
+  const [parentPassword, setParentPassword] = useState("");
+  const [attachFees, setAttachFees] = useState(true);
+
   const [customRoleName, setCustomRoleName] = useState("");
   const [customRoleDesc, setCustomRoleDesc] = useState("");
 
-  // CSV Bulk Import
+  // CSV Import
   const [csvText, setCsvText] = useState(
-    "admissionNo,fullName,email,rollNo\nGW-2026-201,Anika Sharma,anika.s@example.edu.in,201\nGW-2026-202,Reyansh Patel,reyansh.p@example.edu.in,202",
+    "admissionNo,fullName,email,rollNo\nADM-2026-301,Tanvi Joshi,tanvi.joshi@school.edu.in,301\nADM-2026-302,Kunal Patil,kunal.patil@school.edu.in,302",
   );
   const [csvPreview, setCsvPreview] = useState<Array<{ admissionNo: string; fullName: string; email: string; valid: boolean; note: string }>>([]);
 
@@ -150,36 +245,60 @@ export function AdminStudioClient(props: AdminStudioProps) {
     }
   };
 
+  const readinessItems = [
+    { label: "Academic Units", count: props.units.length, ready: props.units.length > 0 },
+    { label: "Divisions / Batches", count: props.sections.length, ready: props.sections.length > 0 },
+    { label: "Subjects", count: props.subjects.length, ready: props.subjects.length > 0 },
+    { label: "Employees & Teachers", count: props.memberships.filter((m) => m.portal_role !== "STUDENT" && m.portal_role !== "PARENT").length, ready: props.memberships.length > 1 },
+    { label: "Class Assignments", count: props.teacherAssignments.length, ready: props.teacherAssignments.length > 0 },
+    { label: "Students Enrolled", count: props.students.length, ready: props.students.length > 0 },
+    { label: "Fee Structures", count: props.feeStructures.length, ready: props.feeStructures.length > 0 },
+  ];
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold">No-Code Setup Wizard &amp; &ldquo;Edit Everything&rdquo; Studio</h2>
+          <h2 className="font-display text-2xl font-semibold">No-Code Setup Wizard &amp; &ldquo;Edit Everything&rdquo; Studio</h2>
           <p className="text-xs text-[var(--muted-foreground)]">
-            Customize identity, School/College Mode, standards/courses, subjects, grading, fees, certificates, modules, and roles right here.
+            Configure institution details, School/College schema, classes, teachers, office staff, students, and fees. Every change updates Desktop &amp; Mobile Apps live.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/mobile"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--foreground)] hover:bg-[var(--muted)]"
+          >
+            <Smartphone className="h-3.5 w-3.5 text-[var(--primary)]" /> Preview Mobile App
+          </Link>
           <StatusBadge tone={props.institution.setup_completed === 1 ? "success" : "warning"}>
-            {props.institution.setup_completed === 1 ? "Setup Completed" : "Setup In Progress"}
+            {props.institution.setup_completed === 1 ? "Setup Completed" : "Clean Setup In Progress"}
           </StatusBadge>
           <StatusBadge tone="primary">{props.institution.academic_mode} MODE</StatusBadge>
         </div>
       </div>
 
-      {statusMsg && <InlineCallout tone="success" title="Saved Live" message={statusMsg} />}
+      {statusMsg && <InlineCallout tone="success" title="Saved & Synced Live" message={statusMsg} />}
       {errorMsg && <InlineCallout tone="danger" title="Configuration Error" message={errorMsg} />}
+      {credentialCard && (
+        <InlineCallout
+          tone="info"
+          title="Share Onboarding Credentials (Teachers / Clerks / Students / Parents sign in at /mobile or /app/login)"
+          message={credentialCard}
+        />
+      )}
 
       {/* Studio Tabs */}
-      <div className="flex flex-wrap gap-1.5 border-b border-[var(--border)] pb-3">
+      <div className="flex overflow-x-auto no-scrollbar gap-1.5 border-b border-[var(--border)] pb-3">
         {[
-          { id: "wizard", label: "5-Min Setup Wizard", icon: Sparkles },
-          { id: "identity", label: "Branding & Mode", icon: Palette },
-          { id: "hierarchy", label: "Standards / Courses & Subjects", icon: Layers },
-          { id: "policies", label: "Rules, Grading & Certs", icon: Settings2 },
-          { id: "modules", label: "Modules & Fee Heads", icon: Database },
-          { id: "users", label: "Staff, Workspaces & Roles", icon: Users },
-          { id: "csv", label: "CSV Bulk Import", icon: CheckCircle2 },
+          { id: "wizard", label: "5-Min Setup", icon: CheckCircle2 },
+          { id: "identity", label: "School / College Details", icon: Palette },
+          { id: "hierarchy", label: "Classes, Subjects & Exams", icon: Layers },
+          { id: "students", label: "Students & Parents", icon: GraduationCap },
+          { id: "users", label: "Staff, Teachers & Assignments", icon: Users },
+          { id: "modules", label: "Modules & Fees", icon: Database },
+          { id: "policies", label: "Rules & Certs", icon: Settings2 },
+          { id: "csv", label: "CSV Bulk Import", icon: BookOpen },
         ].map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;
@@ -187,8 +306,8 @@ export function AdminStudioClient(props: AdminStudioProps) {
             <button
               key={item.id}
               type="button"
-              onClick={() => setTab(item.id as typeof tab)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+              onClick={() => setTab(item.id)}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
                 active
                   ? "border-[var(--primary)] bg-[var(--primary)] text-white"
                   : "border-[var(--border)] bg-white text-[var(--foreground)] hover:bg-[var(--muted)]"
@@ -205,9 +324,32 @@ export function AdminStudioClient(props: AdminStudioProps) {
       {tab === "wizard" && (
         <div className="space-y-6">
           <PanelCard className="space-y-4 p-6">
-            <h3 className="text-base font-semibold">Step 1: Choose a 1-Click Academic Starter Template</h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-semibold">Live Campus Readiness &amp; App Sync Status</h3>
+                <p className="text-xs text-[var(--muted-foreground)]">
+                  Teachers, Students, Parents, Office Staff, and Principals connect via Desktop (/app/login) or Mobile App (/mobile/login).
+                </p>
+              </div>
+              <StatusBadge tone="primary">Tenant: {props.institution.slug}</StatusBadge>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {readinessItems.map((it) => (
+                <div key={it.label} className="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[var(--muted-foreground)]">{it.label}</span>
+                    <StatusBadge tone={it.ready ? "success" : "warning"}>{it.ready ? "Ready" : "Empty"}</StatusBadge>
+                  </div>
+                  <div className="mt-1 font-mono text-lg font-semibold tabular-nums">{it.count}</div>
+                </div>
+              ))}
+            </div>
+          </PanelCard>
+
+          <PanelCard className="space-y-4 p-6">
+            <h3 className="text-base font-semibold">Optional 1-Click Academic Starter Templates</h3>
             <p className="text-xs text-[var(--muted-foreground)]">
-              Populate Standards or Courses, Divisions or Semesters, Subjects, and Fee Heads in one click, then fine-tune anything in the tabs above.
+              Starting from an empty clean software? Apply a School or College schema template below, or skip and create every class manually in &ldquo;Classes, Subjects &amp; Exams&rdquo;.
             </p>
             <div className="grid gap-4 md:grid-cols-3">
               {STARTER_TEMPLATES.map((tpl) => (
@@ -238,9 +380,9 @@ export function AdminStudioClient(props: AdminStudioProps) {
 
           <PanelCard className="flex flex-wrap items-center justify-between gap-4 p-6">
             <div>
-              <h3 className="text-base font-semibold">Step 2: Verify &amp; Launch Campus Portals</h3>
+              <h3 className="text-base font-semibold">Mark Setup Complete &amp; Launch Mobile + Desktop Portals</h3>
               <p className="text-xs text-[var(--muted-foreground)]">
-                Current setup: {props.units.length} academic units • {props.subjects.length} subjects • {props.feeStructures.length} fee heads • {props.memberships.length} active staff/student accounts.
+                Syncs setup completion across Admin Overview and Onboarding Checklist.
               </p>
             </div>
             <Button
@@ -249,7 +391,7 @@ export function AdminStudioClient(props: AdminStudioProps) {
               onClick={() =>
                 void runAction(
                   () => postAdmin({ action: "COMPLETE_SETUP" }),
-                  "Institutional setup marked complete and synced to Onboarding Checklist!",
+                  "Institutional setup marked complete and synced to Desktop & Mobile portals!",
                 )
               }
             >
@@ -260,14 +402,14 @@ export function AdminStudioClient(props: AdminStudioProps) {
         </div>
       )}
 
-      {/* Tab 2: Branding & School/College Mode */}
+      {/* Tab 2: School / College Identity & Mode */}
       {tab === "identity" && (
         <div className="grid gap-6 lg:grid-cols-12">
           <PanelCard className="space-y-4 lg:col-span-8">
-            <h3 className="text-base font-semibold">White-Label Identity &amp; Portal Theme</h3>
+            <h3 className="text-base font-semibold">Institution Details, Location &amp; White-Label Theme</h3>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="block text-xs font-medium">Institution Name</label>
+                <label className="block text-xs font-medium">School / College Name</label>
                 <input value={instName} onChange={(e) => setInstName(e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm" />
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -279,6 +421,14 @@ export function AdminStudioClient(props: AdminStudioProps) {
                   <label className="block text-xs font-medium">Logo Monogram</label>
                   <input value={logoText} onChange={(e) => setLogoText(e.target.value)} maxLength={4} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm uppercase" />
                 </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium">City</label>
+                <input value={city} onChange={(e) => setCity(e.target.value)} placeholder="e.g., Pune" className="mt-1 w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium">State</label>
+                <input value={stateName} onChange={(e) => setStateName(e.target.value)} placeholder="e.g., Maharashtra" className="mt-1 w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm" />
               </div>
               <div>
                 <label className="block text-xs font-medium">Primary Brand Color</label>
@@ -332,9 +482,11 @@ export function AdminStudioClient(props: AdminStudioProps) {
                       customDomain,
                       contactEmail,
                       contactPhone,
+                      city,
+                      state: stateName,
                       micrositeEnabled,
                     }),
-                  "Institution branding & domain saved live across all 8 portals.",
+                  "Institution details & branding saved live across Desktop and Mobile App.",
                 )
               }
             >
@@ -345,7 +497,7 @@ export function AdminStudioClient(props: AdminStudioProps) {
           <PanelCard className="space-y-4 lg:col-span-4">
             <h3 className="text-base font-semibold">Switch Academic Mode</h3>
             <p className="text-xs text-[var(--muted-foreground)]">
-              Changes terminology, promotion logic, report cards vs CGPA grade cards, and timetable structure across every portal immediately.
+              Changes terminology, promotion rules, report cards vs CGPA, and labels across Web, Desktop, and Mobile immediately.
             </p>
             <div className="space-y-2">
               {(["SCHOOL", "COLLEGE"] as const).map((m) => (
@@ -357,7 +509,7 @@ export function AdminStudioClient(props: AdminStudioProps) {
                   onClick={() =>
                     void runAction(
                       () => postAdmin({ action: "SWITCH_ACADEMIC_MODE", academicMode: m }),
-                      `Switched institution to ${m} Mode.`,
+                      `Switched institution to ${m} Mode (live in Mobile & Desktop).`,
                     )
                   }
                 >
@@ -370,113 +522,156 @@ export function AdminStudioClient(props: AdminStudioProps) {
         </div>
       )}
 
-      {/* Tab 3: Hierarchy & Subjects */}
+      {/* Tab 3: Hierarchy, Subjects & Exams */}
       {tab === "hierarchy" && (
-        <div className="grid gap-6 lg:grid-cols-3">
-          <PanelCard className="space-y-3">
-            <h3 className="text-sm font-semibold">
-              1. {props.institution.academic_mode === "SCHOOL" ? "Standards" : "Courses / Programs"}
-            </h3>
-            <div className="space-y-2">
-              <input value={unitName} onChange={(e) => setUnitName(e.target.value)} placeholder={props.institution.academic_mode === "SCHOOL" ? "e.g. Standard 11" : "e.g. B.Tech AI & DS"} className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs" />
-              <input value={unitDept} onChange={(e) => setUnitDept(e.target.value)} placeholder="Department" className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs" />
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={busy || !unitName.trim()}
-                onClick={() =>
-                  void runAction(async () => {
-                    await postAdmin({ action: "ADD_UNIT", name: unitName, departmentName: unitDept });
-                    setUnitName("");
-                  }, "Added academic unit.")
-                }
-              >
-                + Add Unit
-              </Button>
-            </div>
-            <div className="divide-y divide-[var(--border)] pt-2 text-xs">
-              {props.units.map((u) => (
-                <div key={u.id} className="flex items-center justify-between py-2">
-                  <div>
-                    <div className="font-semibold">{u.name}</div>
-                    <div className="text-[var(--muted-foreground)]">{u.department_name}</div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void runAction(() => postAdmin({ action: "DELETE_UNIT", unitId: u.id }), "Removed empty unit.")}
-                    className="text-[11px] text-[#B91C1C] hover:underline"
-                  >
-                    Remove
-                  </button>
-                </div>
-              ))}
-            </div>
-          </PanelCard>
-
-          <PanelCard className="space-y-3">
-            <h3 className="text-sm font-semibold">
-              2. {props.institution.academic_mode === "SCHOOL" ? "Divisions" : "Semesters & Batches"}
-            </h3>
-            <div className="space-y-2">
-              <select value={secUnitId} onChange={(e) => setSecUnitId(e.target.value)} className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs">
-                {props.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-              </select>
-              <input value={secName} onChange={(e) => setSecName(e.target.value)} placeholder="e.g. Division C or Batch B3" className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs" />
-              <input value={semLabel} onChange={(e) => setSemLabel(e.target.value)} placeholder="Semester label (optional)" className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs" />
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={busy || !secName.trim() || !secUnitId}
-                onClick={() =>
-                  void runAction(async () => {
-                    await postAdmin({ action: "ADD_SECTION", academicUnitId: secUnitId, name: secName, semesterLabel: semLabel });
-                    setSecName("");
-                  }, "Added division/batch.")
-                }
-              >
-                + Add Section/Batch
-              </Button>
-            </div>
-            <div className="divide-y divide-[var(--border)] pt-2 text-xs">
-              {props.sections.map((s) => (
-                <div key={s.id} className="py-2">
-                  <span className="font-semibold">{s.name}</span>{" "}
-                  {s.semester_label && <span className="text-[var(--muted-foreground)]">({s.semester_label})</span>}
-                </div>
-              ))}
-            </div>
-          </PanelCard>
-
-          <PanelCard className="space-y-3">
-            <h3 className="text-sm font-semibold">3. Subjects &amp; Credits</h3>
-            <div className="space-y-2">
-              <select value={subUnitId} onChange={(e) => setSubUnitId(e.target.value)} className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs">
-                {props.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-              </select>
-              <div className="grid grid-cols-2 gap-2">
-                <input value={subCode} onChange={(e) => setSubCode(e.target.value)} placeholder="Code (CS501)" className="rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs" />
-                <input value={subName} onChange={(e) => setSubName(e.target.value)} placeholder="Subject Name" className="rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs" />
+        <div className="space-y-6">
+          <div className="grid gap-6 lg:grid-cols-3">
+            <PanelCard className="space-y-3">
+              <h3 className="text-sm font-semibold">
+                1. {props.institution.academic_mode === "SCHOOL" ? "Standards" : "Courses / Programs"}
+              </h3>
+              <div className="space-y-2">
+                <input value={unitName} onChange={(e) => setUnitName(e.target.value)} placeholder={props.institution.academic_mode === "SCHOOL" ? "e.g. Standard 10" : "e.g. B.Tech CSE"} className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs" />
+                <input value={unitDept} onChange={(e) => setUnitDept(e.target.value)} placeholder="Department" className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs" />
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={busy || !unitName.trim()}
+                  onClick={() =>
+                    void runAction(async () => {
+                      await postAdmin({ action: "ADD_UNIT", name: unitName, departmentName: unitDept });
+                      setUnitName("");
+                    }, "Added academic unit.")
+                  }
+                >
+                  + Add Unit
+                </Button>
               </div>
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={busy || !subCode.trim() || !subName.trim() || !subUnitId}
-                onClick={() =>
-                  void runAction(async () => {
-                    await postAdmin({ action: "ADD_SUBJECT", academicUnitId: subUnitId, code: subCode, name: subName, maxMarks: 100, passMarks: 35, credits: 4 });
-                    setSubCode("");
-                    setSubName("");
-                  }, "Added subject.")
-                }
-              >
-                + Add Subject
-              </Button>
+              <div className="divide-y divide-[var(--border)] pt-2 text-xs">
+                {props.units.length === 0 ? (
+                  <p className="py-2 text-[var(--muted-foreground)]">No Standards/Courses created yet.</p>
+                ) : (
+                  props.units.map((u) => (
+                    <div key={u.id} className="flex items-center justify-between py-2">
+                      <div>
+                        <div className="font-semibold">{u.name}</div>
+                        <div className="text-[var(--muted-foreground)]">{u.department_name}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void runAction(() => postAdmin({ action: "DELETE_UNIT", unitId: u.id }), "Removed empty unit.")}
+                        className="text-[11px] text-[#B91C1C] hover:underline"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </PanelCard>
+
+            <PanelCard className="space-y-3">
+              <h3 className="text-sm font-semibold">
+                2. {props.institution.academic_mode === "SCHOOL" ? "Divisions" : "Semesters & Batches"}
+              </h3>
+              <div className="space-y-2">
+                <select value={secUnitId} onChange={(e) => setSecUnitId(e.target.value)} className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs">
+                  {props.units.length === 0 ? <option value="">Create a Standard/Course first</option> : null}
+                  {props.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                </select>
+                <input value={secName} onChange={(e) => setSecName(e.target.value)} placeholder="e.g. Division A or Batch B1" className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs" />
+                <input value={semLabel} onChange={(e) => setSemLabel(e.target.value)} placeholder="Semester label (optional)" className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs" />
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={busy || !secName.trim() || !secUnitId}
+                  onClick={() =>
+                    void runAction(async () => {
+                      await postAdmin({ action: "ADD_SECTION", academicUnitId: secUnitId, name: secName, semesterLabel: semLabel });
+                      setSecName("");
+                    }, "Added division/batch.")
+                  }
+                >
+                  + Add Section/Batch
+                </Button>
+              </div>
+              <div className="divide-y divide-[var(--border)] pt-2 text-xs">
+                {props.sections.map((s) => (
+                  <div key={s.id} className="py-2">
+                    <span className="font-semibold">{s.name}</span>{" "}
+                    {s.semester_label && <span className="text-[var(--muted-foreground)]">({s.semester_label})</span>}
+                  </div>
+                ))}
+              </div>
+            </PanelCard>
+
+            <PanelCard className="space-y-3">
+              <h3 className="text-sm font-semibold">3. Subjects &amp; Credits</h3>
+              <div className="space-y-2">
+                <select value={subUnitId} onChange={(e) => setSubUnitId(e.target.value)} className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs">
+                  {props.units.length === 0 ? <option value="">Create a Standard/Course first</option> : null}
+                  {props.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                </select>
+                <div className="grid grid-cols-2 gap-2">
+                  <input value={subCode} onChange={(e) => setSubCode(e.target.value)} placeholder="Code (MATH10)" className="rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs" />
+                  <input value={subName} onChange={(e) => setSubName(e.target.value)} placeholder="Subject Name" className="rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs" />
+                </div>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={busy || !subCode.trim() || !subName.trim() || !subUnitId}
+                  onClick={() =>
+                    void runAction(async () => {
+                      await postAdmin({ action: "ADD_SUBJECT", academicUnitId: subUnitId, code: subCode, name: subName, maxMarks: 100, passMarks: 35, credits: 4 });
+                      setSubCode("");
+                      setSubName("");
+                    }, "Added subject.")
+                  }
+                >
+                  + Add Subject
+                </Button>
+              </div>
+              <div className="divide-y divide-[var(--border)] pt-2 text-xs">
+                {props.subjects.map((sub) => (
+                  <div key={sub.id} className="flex justify-between py-2">
+                    <span><span className="font-mono font-semibold">{sub.code}</span> {sub.name}</span>
+                    <span className="text-[var(--muted-foreground)]">{sub.max_marks}m</span>
+                  </div>
+                ))}
+              </div>
+            </PanelCard>
+          </div>
+
+          <PanelCard className="space-y-3">
+            <h3 className="text-sm font-semibold">4. Schedule Examinations (Required for Teacher Marks &amp; Principal Lock)</h3>
+            <div className="grid gap-2 sm:grid-cols-4">
+              <input value={examTitle} onChange={(e) => setExamTitle(e.target.value)} placeholder="e.g., Term 1 Assessment" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs sm:col-span-2" />
+              <select value={examType} onChange={(e) => setExamType(e.target.value)} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
+                <option value="INTERNAL">INTERNAL</option>
+                <option value="TERM">TERM EXAM</option>
+                <option value="SEMESTER">SEMESTER EXAM</option>
+                <option value="PRACTICAL">PRACTICAL</option>
+              </select>
+              <input type="date" value={examDate} onChange={(e) => setExamDate(e.target.value)} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
             </div>
-            <div className="divide-y divide-[var(--border)] pt-2 text-xs">
-              {props.subjects.map((sub) => (
-                <div key={sub.id} className="flex justify-between py-2">
-                  <span><span className="font-mono font-semibold">{sub.code}</span> {sub.name}</span>
-                  <span className="text-[var(--muted-foreground)]">{sub.max_marks}m</span>
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={busy || !examTitle.trim()}
+              onClick={() =>
+                void runAction(async () => {
+                  await postAdmin({ action: "ADD_EXAMINATION", title: examTitle, examType, examDate });
+                  setExamTitle("");
+                }, "Scheduled examination cleanly.")
+              }
+            >
+              + Create Examination
+            </Button>
+            <div className="divide-y divide-[var(--border)] text-xs">
+              {props.examinations.map((ex) => (
+                <div key={ex.id} className="flex items-center justify-between py-2">
+                  <span>{ex.title} ({ex.exam_type}) — {ex.exam_date}</span>
+                  <StatusBadge tone={ex.status === "PUBLISHED" ? "success" : "primary"}>{ex.status}</StatusBadge>
                 </div>
               ))}
             </div>
@@ -484,7 +679,423 @@ export function AdminStudioClient(props: AdminStudioProps) {
         </div>
       )}
 
-      {/* Tab 4: Rules, Grading & Certificate Templates */}
+      {/* Tab 4: Students & Verified Parents */}
+      {tab === "students" && (
+        <div className="grid gap-6 lg:grid-cols-12">
+          <PanelCard className="space-y-4 lg:col-span-6">
+            <h3 className="text-base font-semibold">Add Student &amp; Link Verified Guardian</h3>
+            <p className="text-xs text-[var(--muted-foreground)]">
+              Enrolls student into a Standard/Course and Division/Batch, creates Mobile &amp; Web logins, attaches Fee Ledgers, and verifies Parent linkage automatically.
+            </p>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <input value={stuName} onChange={(e) => setStuName(e.target.value)} placeholder="Student Full Name *" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+              <input value={stuAdmNo} onChange={(e) => setStuAdmNo(e.target.value)} placeholder="Admission No * (ADM-101)" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+              <input value={stuRollNo} onChange={(e) => setStuRollNo(e.target.value)} placeholder="Roll No * (101)" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+              <input type="email" value={stuEmail} onChange={(e) => setStuEmail(e.target.value)} placeholder="Student Login Email *" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+              <select value={stuUnitId} onChange={(e) => setStuUnitId(e.target.value)} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
+                <option value="">Select Standard / Course *</option>
+                {props.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+              </select>
+              <select value={stuSecId} onChange={(e) => setStuSecId(e.target.value)} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
+                <option value="">Select Division / Batch *</option>
+                {props.sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+              <input value={stuPhone} onChange={(e) => setStuPhone(e.target.value)} placeholder="Student/Home Phone" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+              <input type="password" value={stuPassword} onChange={(e) => setStuPassword(e.target.value)} placeholder="Student Password (optional auto)" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+            </div>
+
+            <div className="border-t border-[var(--border)] pt-3 space-y-2.5">
+              <div className="text-xs font-semibold">Verified Parent / Guardian (Optional)</div>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <input value={parentName} onChange={(e) => setParentName(e.target.value)} placeholder="Parent Full Name" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+                <input type="email" value={parentEmail} onChange={(e) => setParentEmail(e.target.value)} placeholder="Parent Login Email" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+                <input value={parentRel} onChange={(e) => setParentRel(e.target.value)} placeholder="Relationship (Mother/Father)" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+                <input type="password" value={parentPassword} onChange={(e) => setParentPassword(e.target.value)} placeholder="Parent Password (optional auto)" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+              </div>
+              <label className="flex items-center gap-2 text-xs font-medium">
+                <input type="checkbox" checked={attachFees} onChange={(e) => setAttachFees(e.target.checked)} />
+                Automatically assign active campus fee heads to student ledger
+              </label>
+            </div>
+
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={busy || !stuName.trim() || !stuAdmNo.trim() || !stuRollNo.trim() || !stuEmail.trim() || !stuUnitId || !stuSecId}
+              onClick={() =>
+                void runAction(async () => {
+                  const res = await postAdmin({
+                    action: "ADD_STUDENT_WITH_PARENT",
+                    fullName: stuName,
+                    admissionNo: stuAdmNo,
+                    rollNo: stuRollNo,
+                    academicUnitId: stuUnitId,
+                    sectionBatchId: stuSecId,
+                    email: stuEmail,
+                    phone: stuPhone,
+                    studentPassword: stuPassword.trim() || undefined,
+                    createStudentLogin: true,
+                    parentName,
+                    parentEmail: parentEmail.trim(),
+                    relationship: parentRel,
+                    parentPassword: parentPassword.trim() || undefined,
+                    createParentLogin: Boolean(parentEmail.trim()),
+                    attachFees,
+                  });
+                  const parts = [
+                    `Student Login: ${res.studentEmail}${res.studentTempPassword ? ` | Pass: ${res.studentTempPassword}` : " (existing account)"}`,
+                  ];
+                  if (res.parentEmail) {
+                    parts.push(
+                      `Parent Login: ${res.parentEmail}${res.parentTempPassword ? ` | Pass: ${res.parentTempPassword}` : " (existing account)"}`,
+                    );
+                  }
+                  setCredentialCard(parts.join("  •  "));
+                  setStuName("");
+                  setStuAdmNo("");
+                  setStuRollNo("");
+                  setStuEmail("");
+                  setStuPassword("");
+                  setParentName("");
+                  setParentEmail("");
+                  setParentPassword("");
+                }, "Student & Guardian enrolled and connected live to Mobile App & Portal!")
+              }
+            >
+              Enroll Student &amp; Sync Accounts
+            </Button>
+          </PanelCard>
+
+          <PanelCard className="space-y-3 lg:col-span-6">
+            <h3 className="text-base font-semibold">Enrolled Students ({props.students.length})</h3>
+            <div className="max-h-[440px] divide-y divide-[var(--border)] overflow-y-auto text-xs">
+              {props.students.length === 0 ? (
+                <p className="py-3 text-[var(--muted-foreground)]">
+                  No students added yet. Use the form on the left or CSV Bulk Import.
+                </p>
+              ) : (
+                props.students.map((st) => (
+                  <div key={st.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                    <div>
+                      <div className="font-semibold">{st.full_name} ({st.admission_no})</div>
+                      <div className="text-[var(--muted-foreground)]">
+                        {st.unit_name} · {st.section_name} · Roll {st.roll_no} · {st.email}
+                      </div>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <StatusBadge tone={st.has_login === 1 ? "success" : "neutral"}>
+                        {st.has_login === 1 ? "App Login Active" : "No Login"}
+                      </StatusBadge>
+                      {st.verified_guardians > 0 && <StatusBadge tone="primary">Verified Parent</StatusBadge>}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </PanelCard>
+        </div>
+      )}
+
+      {/* Tab 5: Employees, Teachers, Office Staff & Assignments */}
+      {tab === "users" && (
+        <div className="space-y-6">
+          <div className="grid gap-6 lg:grid-cols-12">
+            <PanelCard className="space-y-4 lg:col-span-6">
+              <h3 className="text-base font-semibold">Add Teacher, Principal, Office Clerk or HR Employee</h3>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <input value={staffName} onChange={(e) => setStaffName(e.target.value)} placeholder="Full Name *" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+                <input type="email" value={staffEmail} onChange={(e) => setStaffEmail(e.target.value)} placeholder="Email Address *" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+                <select value={staffRole} onChange={(e) => setStaffRole(e.target.value)} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
+                  <option value="TEACHER">TEACHER (Faculty Web &amp; Mobile App)</option>
+                  <option value="OFFICE">OFFICE (Clerical Workspace &amp; Mobile)</option>
+                  <option value="PRINCIPAL">PRINCIPAL (Leadership &amp; Mobile)</option>
+                  <option value="HOD">HOD (Leadership Portal)</option>
+                  <option value="SUPERVISOR">SUPERVISOR (Leadership Portal)</option>
+                  <option value="MANAGEMENT">MANAGEMENT (Trustee Portal)</option>
+                  <option value="HR_MANAGER">HR_MANAGER (HR &amp; Payroll)</option>
+                  <option value="INSTITUTION_ADMIN">INSTITUTION_ADMIN (Desktop Admin)</option>
+                </select>
+                {staffRole === "OFFICE" ? (
+                  <select value={staffWorkspace} onChange={(e) => setStaffWorkspace(e.target.value)} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
+                    <option value="ADMISSION_CLERK">Admission Clerk</option>
+                    <option value="ACCOUNTANT">Accountant</option>
+                    <option value="EXAM_CLERK">Examination Clerk</option>
+                    <option value="REGISTRAR">Registrar (Certificates)</option>
+                    <option value="SUPERINTENDENT">Office Superintendent</option>
+                    <option value="TRANSPORT_MANAGER">Transport Manager</option>
+                    <option value="LIBRARIAN">Librarian</option>
+                    <option value="INVENTORY_OFFICER">Inventory Officer</option>
+                  </select>
+                ) : (
+                  <input value={staffDept} onChange={(e) => setStaffDept(e.target.value)} placeholder="Department" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+                )}
+                <input
+                  type="password"
+                  value={staffPassword}
+                  onChange={(e) => setStaffPassword(e.target.value)}
+                  placeholder="Initial Password (leave empty to auto-generate)"
+                  className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs sm:col-span-2"
+                />
+              </div>
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={busy || !staffName.trim() || !staffEmail.trim()}
+                onClick={() =>
+                  void runAction(async () => {
+                    const res = await postAdmin({
+                      action: "ADD_STAFF_USER",
+                      name: staffName,
+                      email: staffEmail,
+                      password: staffPassword.trim() || undefined,
+                      portalRole: staffRole,
+                      officeWorkspace: staffRole === "OFFICE" ? staffWorkspace : "NONE",
+                      departmentName: staffDept,
+                      designation: staffRole,
+                      canPublishResults: false,
+                    });
+                    setCredentialCard(
+                      `${res.portalRole} Account Created: ${res.email}${res.tempPassword ? ` | Onboarding Password: ${res.tempPassword}` : " (attached existing account)"} | Login URL: /mobile/login or /app/login`,
+                    );
+                    setStaffName("");
+                    setStaffEmail("");
+                    setStaffPassword("");
+                  }, "Staff account & workspace membership created.")
+                }
+              >
+                Provision Employee Account
+              </Button>
+
+              <div className="max-h-60 divide-y divide-[var(--border)] overflow-y-auto text-xs">
+                {props.memberships.map((m) => (
+                  <div key={m.id} className="flex items-center justify-between py-2">
+                    <div>
+                      <div className="font-semibold">{m.name}</div>
+                      <div className="text-[var(--muted-foreground)]">{m.email}</div>
+                    </div>
+                    <StatusBadge tone="primary">
+                      {m.office_workspace !== "NONE" ? m.office_workspace : m.portal_role}
+                    </StatusBadge>
+                  </div>
+                ))}
+              </div>
+            </PanelCard>
+
+            {/* Assign Teacher to Section & Subject */}
+            <PanelCard className="space-y-4 lg:col-span-6">
+              <h3 className="text-base font-semibold">Assign Teacher to Class / Subject (Connects Faculty &amp; Mobile App)</h3>
+              <p className="text-xs text-[var(--muted-foreground)]">
+                Teachers only see classes and students assigned below in both Desktop Faculty Portal and the Mobile App.
+              </p>
+              <div className="space-y-2.5">
+                <select value={assignTeacherId} onChange={(e) => setAssignTeacherId(e.target.value)} className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
+                  <option value="">Select Teacher / HOD</option>
+                  {teachersList.map((t) => <option key={t.user_id} value={t.user_id}>{t.name} ({t.email})</option>)}
+                </select>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <select value={assignSecId} onChange={(e) => setAssignSecId(e.target.value)} className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
+                    <option value="">Select Division / Batch</option>
+                    {props.sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                  <select value={assignSubId} onChange={(e) => setAssignSubId(e.target.value)} className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
+                    <option value="">Select Subject</option>
+                    {props.subjects.map((sub) => <option key={sub.id} value={sub.id}>{sub.code} — {sub.name}</option>)}
+                  </select>
+                </div>
+                <label className="flex items-center gap-2 text-xs font-medium">
+                  <input type="checkbox" checked={assignAsLead} onChange={(e) => setAssignAsLead(e.target.checked)} />
+                  Set as Class Teacher / Batch Coordinator
+                </label>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={busy || !assignTeacherId || !assignSecId || !assignSubId}
+                  onClick={() =>
+                    void runAction(
+                      () =>
+                        postAdmin({
+                          action: "ASSIGN_TEACHER",
+                          teacherUserId: assignTeacherId,
+                          sectionBatchId: assignSecId,
+                          subjectId: assignSubId,
+                          setAsClassLead: assignAsLead,
+                        }),
+                      "Assigned Teacher to class & subject (live in Faculty Portal and Mobile App).",
+                    )
+                  }
+                >
+                  + Link Teacher Assignment
+                </Button>
+              </div>
+
+              <div className="max-h-52 divide-y divide-[var(--border)] overflow-y-auto text-xs">
+                {props.teacherAssignments.length === 0 ? (
+                  <p className="py-2 text-[var(--muted-foreground)]">No teacher assignments yet.</p>
+                ) : (
+                  props.teacherAssignments.map((ta) => (
+                    <div key={ta.id} className="flex items-center justify-between gap-2 py-2">
+                      <div>
+                        <span className="font-semibold">{ta.teacher_name}</span> → {ta.unit_name} ({ta.section_name}) · {ta.subject_code} {ta.subject_name}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void runAction(
+                            () => postAdmin({ action: "REMOVE_TEACHER_ASSIGNMENT", assignmentId: ta.id }),
+                            "Removed teacher assignment.",
+                          )
+                        }
+                        className="text-[11px] text-[#B91C1C] hover:underline"
+                      >
+                        Unlink
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </PanelCard>
+          </div>
+
+          <PanelCard className="space-y-4">
+            <h3 className="text-base font-semibold">Custom RBAC Roles</h3>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <input value={customRoleName} onChange={(e) => setCustomRoleName(e.target.value)} placeholder="Custom Role Name (e.g. Lab Coordinator)" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+              <input value={customRoleDesc} onChange={(e) => setCustomRoleDesc(e.target.value)} placeholder="Scope description..." className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy || !customRoleName.trim()}
+              onClick={() =>
+                void runAction(async () => {
+                  await postAdmin({
+                    action: "UPSERT_CUSTOM_ROLE",
+                    name: customRoleName,
+                    description: customRoleDesc,
+                    permissions: { attendance: "VIEW", inventory: "FULL" },
+                  });
+                  setCustomRoleName("");
+                  setCustomRoleDesc("");
+                }, "Saved custom RBAC role.")
+              }
+            >
+              + Save Custom Role
+            </Button>
+            <div className="divide-y divide-[var(--border)] text-xs">
+              {props.customRoles.length === 0 ? (
+                <p className="py-2 text-[var(--muted-foreground)]">No custom roles created yet; institutional defaults apply.</p>
+              ) : (
+                props.customRoles.map((cr) => (
+                  <div key={cr.id} className="py-2">
+                    <div className="font-semibold">{cr.name}</div>
+                    <div className="text-[var(--muted-foreground)]">{cr.description}</div>
+                  </div>
+                ))
+              )}
+            </div>
+          </PanelCard>
+        </div>
+      )}
+
+      {/* Tab 6: Portal Modules & Fee Heads */}
+      {tab === "modules" && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <PanelCard className="space-y-4">
+            <h3 className="text-base font-semibold">Enable / Disable Campus Modules</h3>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {ALL_MODULES.map((m) => {
+                const on = modules.includes(m.id);
+                return (
+                  <label
+                    key={m.id}
+                    className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium ${
+                      on ? "border-[var(--primary)] bg-[#0F4C5C]/5" : "border-[var(--border)] bg-white"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={on}
+                      onChange={() =>
+                        setModules((prev) => (prev.includes(m.id) ? prev.filter((x) => x !== m.id) : [...prev, m.id]))
+                      }
+                    />
+                    <span>{m.label}</span>
+                  </label>
+                );
+              })}
+            </div>
+            <Button
+              variant="primary"
+              disabled={busy || modules.length === 0}
+              onClick={() =>
+                void runAction(() => postAdmin({ action: "TOGGLE_MODULES", enabledModules: modules }), "Module entitlements updated.")
+              }
+            >
+              Save Module Toggles
+            </Button>
+          </PanelCard>
+
+          <PanelCard className="space-y-4">
+            <h3 className="text-base font-semibold">Fee Structure Builder &amp; Student Ledger Sync</h3>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <input value={feeTitle} onChange={(e) => setFeeTitle(e.target.value)} placeholder="Fee Head Title (e.g. Tuition Term 1)" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+              <select value={feeCategory} onChange={(e) => setFeeCategory(e.target.value)} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
+                <option value="TUITION">TUITION</option>
+                <option value="LAB">LAB</option>
+                <option value="TRANSPORT">TRANSPORT</option>
+                <option value="EXAM">EXAM</option>
+                <option value="HOSTEL">HOSTEL</option>
+              </select>
+              <input type="number" value={feeAmount} onChange={(e) => setFeeAmount(Number(e.target.value))} placeholder="Amount ₹" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+              <input value={feeLabel} onChange={(e) => setFeeLabel(e.target.value)} placeholder="Installment Label" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={busy || !feeTitle.trim()}
+                onClick={() =>
+                  void runAction(async () => {
+                    await postAdmin({
+                      action: "ADD_FEE_HEAD",
+                      title: feeTitle,
+                      category: feeCategory,
+                      amount: feeAmount,
+                      dueDate: "2027-01-31",
+                      installmentLabel: feeLabel,
+                    });
+                    setFeeTitle("");
+                  }, "Added new fee head.")
+                }
+              >
+                + Add Fee Head
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy || props.feeStructures.length === 0 || props.students.length === 0}
+                onClick={() =>
+                  void runAction(async () => {
+                    await postAdmin({ action: "SYNC_FEE_LEDGER" });
+                  }, "Applied fee heads to all active student & parent ledgers!")
+                }
+              >
+                Apply Fees to Active Students
+              </Button>
+            </div>
+            <div className="divide-y divide-[var(--border)] text-xs">
+              {props.feeStructures.map((fs) => (
+                <div key={fs.id} className="flex justify-between py-2">
+                  <span>{fs.title} ({fs.installment_label})</span>
+                  <span className="font-semibold tabular-nums">₹{fs.amount.toLocaleString("en-IN")}</span>
+                </div>
+              ))}
+            </div>
+          </PanelCard>
+        </div>
+      )}
+
+      {/* Tab 7: Policies, Hardware & Certificate Templates */}
       {tab === "policies" && (
         <PanelCard className="space-y-4 p-6">
           <h3 className="text-base font-semibold">Institutional Policies, Hardware &amp; Certificate Templates</h3>
@@ -555,7 +1166,7 @@ export function AdminStudioClient(props: AdminStudioProps) {
                     bonafideTemplate: bonafideTpl,
                     transferTemplate: transferTpl,
                   }),
-                "Policies, hardware connectors & certificate templates updated.",
+                "Policies, hardware connectors & certificate templates updated live.",
               )
             }
           >
@@ -564,211 +1175,14 @@ export function AdminStudioClient(props: AdminStudioProps) {
         </PanelCard>
       )}
 
-      {/* Tab 5: Portal Modules & Fee Heads */}
-      {tab === "modules" && (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <PanelCard className="space-y-4">
-            <h3 className="text-base font-semibold">Enable / Disable Campus Modules</h3>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {ALL_MODULES.map((m) => {
-                const on = modules.includes(m.id);
-                return (
-                  <label
-                    key={m.id}
-                    className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium ${
-                      on ? "border-[var(--primary)] bg-[#0F4C5C]/5" : "border-[var(--border)] bg-white"
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={on}
-                      onChange={() =>
-                        setModules((prev) => (prev.includes(m.id) ? prev.filter((x) => x !== m.id) : [...prev, m.id]))
-                      }
-                    />
-                    <span>{m.label}</span>
-                  </label>
-                );
-              })}
-            </div>
-            <Button
-              variant="primary"
-              disabled={busy || modules.length === 0}
-              onClick={() =>
-                void runAction(() => postAdmin({ action: "TOGGLE_MODULES", enabledModules: modules }), "Module entitlements updated.")
-              }
-            >
-              Save Module Toggles
-            </Button>
-          </PanelCard>
-
-          <PanelCard className="space-y-4">
-            <h3 className="text-base font-semibold">Fee Structure Builder</h3>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <input value={feeTitle} onChange={(e) => setFeeTitle(e.target.value)} placeholder="Fee Head Title (e.g. Lab Fee)" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
-              <select value={feeCategory} onChange={(e) => setFeeCategory(e.target.value)} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
-                <option value="TUITION">TUITION</option>
-                <option value="LAB">LAB</option>
-                <option value="TRANSPORT">TRANSPORT</option>
-                <option value="EXAM">EXAM</option>
-                <option value="HOSTEL">HOSTEL</option>
-              </select>
-              <input type="number" value={feeAmount} onChange={(e) => setFeeAmount(Number(e.target.value))} placeholder="Amount ₹" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
-              <input value={feeLabel} onChange={(e) => setFeeLabel(e.target.value)} placeholder="Installment Label" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
-            </div>
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={busy || !feeTitle.trim()}
-              onClick={() =>
-                void runAction(async () => {
-                  await postAdmin({
-                    action: "ADD_FEE_HEAD",
-                    title: feeTitle,
-                    category: feeCategory,
-                    amount: feeAmount,
-                    dueDate: "2027-01-31",
-                    installmentLabel: feeLabel,
-                  });
-                  setFeeTitle("");
-                }, "Added new fee head.")
-              }
-            >
-              + Add Fee Head
-            </Button>
-            <div className="divide-y divide-[var(--border)] text-xs">
-              {props.feeStructures.map((fs) => (
-                <div key={fs.id} className="flex justify-between py-2">
-                  <span>{fs.title} ({fs.installment_label})</span>
-                  <span className="font-semibold tabular-nums">₹{fs.amount.toLocaleString("en-IN")}</span>
-                </div>
-              ))}
-            </div>
-          </PanelCard>
-        </div>
-      )}
-
-      {/* Tab 6: Staff, Office Workspaces & Custom Roles */}
-      {tab === "users" && (
-        <div className="grid gap-6 lg:grid-cols-12">
-          <PanelCard className="space-y-4 lg:col-span-6">
-            <h3 className="text-base font-semibold">Add Staff / Portal User &amp; Assign Workspace</h3>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <input value={staffName} onChange={(e) => setStaffName(e.target.value)} placeholder="Full Name" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
-              <input type="email" value={staffEmail} onChange={(e) => setStaffEmail(e.target.value)} placeholder="Email Address" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
-              <select value={staffRole} onChange={(e) => setStaffRole(e.target.value)} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
-                <option value="TEACHER">TEACHER (Faculty Portal)</option>
-                <option value="OFFICE">OFFICE (Clerical Workspace)</option>
-                <option value="HOD">HOD (Leadership Portal)</option>
-                <option value="SUPERVISOR">SUPERVISOR (Leadership Portal)</option>
-                <option value="PRINCIPAL">PRINCIPAL (Leadership Portal)</option>
-                <option value="MANAGEMENT">MANAGEMENT (Trustee Portal)</option>
-                <option value="HR_MANAGER">HR_MANAGER (HR Portal)</option>
-                <option value="INSTITUTION_ADMIN">INSTITUTION_ADMIN</option>
-              </select>
-              {staffRole === "OFFICE" ? (
-                <select value={staffWorkspace} onChange={(e) => setStaffWorkspace(e.target.value)} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs">
-                  <option value="ADMISSION_CLERK">Admission Clerk</option>
-                  <option value="ACCOUNTANT">Accountant</option>
-                  <option value="EXAM_CLERK">Examination Clerk</option>
-                  <option value="REGISTRAR">Registrar</option>
-                  <option value="SUPERINTENDENT">Office Superintendent</option>
-                  <option value="TRANSPORT_MANAGER">Transport Manager</option>
-                  <option value="LIBRARIAN">Librarian</option>
-                  <option value="INVENTORY_OFFICER">Inventory Officer</option>
-                </select>
-              ) : (
-                <input value={staffDept} onChange={(e) => setStaffDept(e.target.value)} placeholder="Department" className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
-              )}
-            </div>
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={busy || !staffName.trim() || !staffEmail.trim()}
-              onClick={() =>
-                void runAction(async () => {
-                  await postAdmin({
-                    action: "ADD_STAFF_USER",
-                    name: staffName,
-                    email: staffEmail,
-                    portalRole: staffRole,
-                    officeWorkspace: staffRole === "OFFICE" ? staffWorkspace : "NONE",
-                    departmentName: staffDept,
-                    designation: staffRole,
-                    canPublishResults: false,
-                  });
-                  setStaffName("");
-                  setStaffEmail("");
-                }, "Staff account & membership provisioned cleanly.")
-              }
-            >
-              Provision User &amp; Membership
-            </Button>
-
-            <div className="max-h-60 divide-y divide-[var(--border)] overflow-y-auto text-xs">
-              {props.memberships.map((m) => (
-                <div key={m.id} className="flex items-center justify-between py-2">
-                  <div>
-                    <div className="font-semibold">{m.name}</div>
-                    <div className="text-[var(--muted-foreground)]">{m.email}</div>
-                  </div>
-                  <StatusBadge tone="primary">
-                    {m.office_workspace !== "NONE" ? m.office_workspace : m.portal_role}
-                  </StatusBadge>
-                </div>
-              ))}
-            </div>
-          </PanelCard>
-
-          <PanelCard className="space-y-4 lg:col-span-6">
-            <h3 className="text-base font-semibold">Custom RBAC Roles</h3>
-            <div className="space-y-2">
-              <input value={customRoleName} onChange={(e) => setCustomRoleName(e.target.value)} placeholder="Custom Role Name (e.g. Lab Coordinator)" className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
-              <input value={customRoleDesc} onChange={(e) => setCustomRoleDesc(e.target.value)} placeholder="Scope description..." className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs" />
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={busy || !customRoleName.trim()}
-                onClick={() =>
-                  void runAction(async () => {
-                    await postAdmin({
-                      action: "UPSERT_CUSTOM_ROLE",
-                      name: customRoleName,
-                      description: customRoleDesc,
-                      permissions: { attendance: "VIEW", inventory: "FULL" },
-                    });
-                    setCustomRoleName("");
-                    setCustomRoleDesc("");
-                  }, "Saved custom RBAC role.")
-                }
-              >
-                + Save Custom Role
-              </Button>
-            </div>
-            <div className="divide-y divide-[var(--border)] text-xs">
-              {props.customRoles.length === 0 ? (
-                <p className="py-3 text-[var(--muted-foreground)]">No custom roles created yet; institutional defaults apply.</p>
-              ) : (
-                props.customRoles.map((cr) => (
-                  <div key={cr.id} className="py-2">
-                    <div className="font-semibold">{cr.name}</div>
-                    <div className="text-[var(--muted-foreground)]">{cr.description}</div>
-                  </div>
-                ))
-              )}
-            </div>
-          </PanelCard>
-        </div>
-      )}
-
-      {/* Tab 7: CSV Bulk Onboarding */}
+      {/* Tab 8: CSV Bulk Onboarding */}
       {tab === "csv" && (
         <PanelCard className="space-y-4 p-6">
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h3 className="text-base font-semibold">CSV / Excel Bulk Student Onboarding</h3>
               <p className="text-xs text-[var(--muted-foreground)]">
-                Run a dry-run validation first, then commit valid rows directly into your active campus database.
+                Validates and enrolls students with active login memberships and fee ledgers automatically.
               </p>
             </div>
             <StatusBadge tone="primary">Format: admissionNo,fullName,email,rollNo</StatusBadge>
@@ -779,7 +1193,7 @@ export function AdminStudioClient(props: AdminStudioProps) {
             onChange={(e) => setCsvText(e.target.value)}
             className="w-full rounded-lg border border-[var(--border)] bg-white p-3 font-mono text-xs"
           />
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
               variant="outline"
@@ -801,7 +1215,7 @@ export function AdminStudioClient(props: AdminStudioProps) {
                 void runAction(async () => {
                   const res = await postAdmin({ action: "IMPORT_CSV_STUDENTS", dryRun: false, csvText });
                   setCsvPreview(res.rows || []);
-                }, "Committed CSV students to institution roster!")
+                }, "Committed CSV students + accounts + fee ledgers!")
               }
             >
               Commit Valid Students
@@ -822,7 +1236,7 @@ export function AdminStudioClient(props: AdminStudioProps) {
           <InlineCallout
             tone="warning"
             title="Super Admin PII Boundary Active"
-            message="System Admins configure infrastructure and import rosters, while sensitive student medical notes and masked Aadhaar IDs stay redacted unless the Principal grants a time-limited Scoped Support Grant."
+            message="System Admins configure campus structures and rosters, while sensitive student medical notes and masked Aadhaar IDs stay redacted unless the Principal grants a time-limited Scoped Support Grant."
           />
         </PanelCard>
       )}

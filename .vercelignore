@@ -11,3 +11,8 @@ playwright-report
 test-results
 coverage
 *.tsbuildinfo
+desktop/node_modules
+desktop/dist
+mobile/node_modules
+mobile/android
+mobile/ios

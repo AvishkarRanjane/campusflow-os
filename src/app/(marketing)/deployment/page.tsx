@@ -25,6 +25,36 @@ export default function DeploymentPage() {
 
       <DeploymentFitClient />
 
+      <div className="grid gap-5 rounded-xl border border-[var(--border-strong)] bg-white p-6 sm:grid-cols-2">
+        <div>
+          <div className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">
+            Desktop &amp; Clean-Slate Software
+          </div>
+          <h2 className="mt-1 font-display text-xl font-semibold">Openable Desktop App for Management &amp; Office</h2>
+          <p className="mt-2 text-xs leading-relaxed text-[var(--muted-foreground)] sm:text-sm">
+            Ships with the Electron desktop wrapper (`desktop/`) and installable PWA. Provision a clean zero-data
+            institution (`CAMPUSFLOW_CLEAN_INSTALL=true`) and configure identity, classes, staff, students, and fees
+            from Admin Studio without developer intervention.
+          </p>
+        </div>
+        <div>
+          <div className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">
+            Live-Synced Mobile Companion
+          </div>
+          <h2 className="mt-1 font-display text-xl font-semibold">Mobile App for Teachers, Students, Parents &amp; Principal</h2>
+          <p className="mt-2 text-xs leading-relaxed text-[var(--muted-foreground)] sm:text-sm">
+            Dedicated mobile view (`/mobile`) and Capacitor Android wrapper (`mobile/`) synced every few seconds to Admin
+            Studio edits — showing updated branding, School/College mode, rosters, attendance, fees, and notices live.
+          </p>
+          <a
+            href="/mobile/login"
+            className="mt-3 inline-flex items-center rounded-lg border border-[var(--border-strong)] bg-[var(--muted)] px-3 py-1.5 text-xs font-semibold text-[var(--foreground)] hover:bg-white"
+          >
+            Open Live Mobile Companion Sign-In -&gt;
+          </a>
+        </div>
+      </div>
+
       <div>
         <h2 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">
           Seven-Stage Onboarding Sequence

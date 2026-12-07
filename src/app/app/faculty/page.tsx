@@ -1,8 +1,9 @@
 import React from "react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getDb, queryAll } from "@/db/client";
 import { getErpContext } from "@/lib/auth-helpers";
-import { KpiTile, PanelCard, StatusBadge } from "@/components/ui/primitives";
+import { InlineCallout, KpiTile, PanelCard, StatusBadge } from "@/components/ui/primitives";
 import { ErpActionButton } from "@/components/erp/PortalActionWidgets";
 import {
   FacultyAttendanceBoard,
@@ -10,38 +11,57 @@ import {
   FacultyMarksEntryForm,
 } from "@/components/erp/FacultyClientPanels";
 
-export default async function FacultyDashboardPage() {
+export default async function FacultyDashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ assignment?: string }>;
+}) {
   const ctx = await getErpContext();
   if (!ctx) redirect("/app/login");
   if (ctx.membership.portal_role !== "TEACHER") redirect("/app");
 
   const db = getDb();
   const instId = ctx.institution.id;
+  const sp = await searchParams;
 
-  const assignments = queryAll<{ section_batch_id: string; subject_id: string; section_name: string; subject_name: string }>(
+  const assignments = queryAll<{
+    id: string;
+    section_batch_id: string;
+    subject_id: string;
+    section_name: string;
+    subject_name: string;
+    unit_name: string;
+  }>(
     db,
-    `SELECT ta.section_batch_id, ta.subject_id, sb.name AS section_name, sub.name AS subject_name
+    `SELECT ta.id, ta.section_batch_id, ta.subject_id, sb.name AS section_name, sub.name AS subject_name, au.name AS unit_name
      FROM teacher_assignments ta
      JOIN section_batches sb ON sb.id = ta.section_batch_id
+     JOIN academic_units au ON au.id = sb.academic_unit_id
      JOIN subjects sub ON sub.id = ta.subject_id
      WHERE ta.institution_id = ? AND ta.teacher_user_id = ?`,
     [instId, ctx.userId],
   );
 
-  const primarySec = assignments[0]?.section_batch_id || "sec_gw_10a";
-  const primarySub = assignments[0]?.subject_id || "sub_gw_math";
+  const activeAssignment =
+    assignments.find((a) => a.id === sp.assignment) || assignments[0] || null;
+  const primarySec = activeAssignment?.section_batch_id || "";
+  const primarySub = activeAssignment?.subject_id || "";
 
-  const students = queryAll<{ id: string; roll_no: string; full_name: string }>(
-    db,
-    `SELECT id, roll_no, full_name FROM students WHERE institution_id = ? AND section_batch_id = ? ORDER BY roll_no ASC`,
-    [instId, primarySec],
-  );
+  const students = primarySec
+    ? queryAll<{ id: string; roll_no: string; full_name: string }>(
+        db,
+        `SELECT id, roll_no, full_name FROM students WHERE institution_id = ? AND section_batch_id = ? ORDER BY roll_no ASC`,
+        [instId, primarySec],
+      )
+    : [];
 
-  const topics = queryAll<{ id: string; chapter_name: string; topic_title: string; completed: number }>(
-    db,
-    `SELECT id, chapter_name, topic_title, completed FROM syllabus_topics WHERE institution_id = ? AND subject_id = ?`,
-    [instId, primarySub],
-  );
+  const topics = primarySub
+    ? queryAll<{ id: string; chapter_name: string; topic_title: string; completed: number }>(
+        db,
+        `SELECT id, chapter_name, topic_title, completed FROM syllabus_topics WHERE institution_id = ? AND subject_id = ?`,
+        [instId, primarySub],
+      )
+    : [];
 
   const exams = queryAll<{ id: string; title: string }>(
     db,
@@ -51,8 +71,8 @@ export default async function FacultyDashboardPage() {
 
   const subjects = queryAll<{ id: string; name: string }>(
     db,
-    `SELECT DISTINCT sub.id, sub.name FROM teacher_assignments ta JOIN subjects sub ON sub.id = ta.subject_id WHERE ta.teacher_user_id = ?`,
-    [ctx.userId],
+    `SELECT DISTINCT sub.id, sub.name FROM teacher_assignments ta JOIN subjects sub ON sub.id = ta.subject_id WHERE ta.teacher_user_id = ? AND ta.institution_id = ?`,
+    [ctx.userId, instId],
   );
 
   const leaves = queryAll<{ id: string; leave_type: string; from_date: string; to_date: string; reason: string; status: string }>(
@@ -70,18 +90,46 @@ export default async function FacultyDashboardPage() {
   return (
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiTile label="Assigned Subjects" value={assignments.length} hint={assignments[0]?.section_name || "Assigned"} tone="primary" />
+        <KpiTile label="Assigned Subjects" value={assignments.length} hint={activeAssignment ? `${activeAssignment.unit_name} · ${activeAssignment.section_name}` : "Unassigned"} tone="primary" />
         <KpiTile label="Class Roster" value={students.length} hint={`${ctx.modeVocab.leadTitle} scope`} />
         <KpiTile label="Syllabus Topics" value={`${topics.filter((t) => t.completed === 1).length}/${topics.length}`} hint="Completed" tone="success" />
         <KpiTile label="Pending Leave Reviews" value={leaves.filter((l) => l.status === "PENDING").length} hint="Student medical notes" />
       </div>
 
-      <FacultyAttendanceBoard students={students} sectionBatchId={primarySec} subjectId={primarySub} />
+      {assignments.length > 1 && (
+        <div className="flex flex-wrap gap-2">
+          {assignments.map((a) => (
+            <Link
+              key={a.id}
+              href={`/app/faculty?assignment=${a.id}`}
+              className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${
+                a.id === activeAssignment?.id
+                  ? "border-[var(--primary)] bg-[var(--primary)] text-white"
+                  : "border-[var(--border)] bg-white text-[var(--foreground)]"
+              }`}
+            >
+              {a.unit_name} · {a.section_name} — {a.subject_name}
+            </Link>
+          ))}
+        </div>
+      )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <FacultyMarksEntryForm exams={exams} students={students} subjects={subjects} />
-        <FacultyHomeworkForm sectionBatchId={primarySec} subjectId={primarySub} />
-      </div>
+      {!activeAssignment ? (
+        <InlineCallout
+          tone="warning"
+          title="No Classes Assigned Yet"
+          message="Your Institution Admin has not assigned a Standard/Course or Subject to your profile yet. Once assigned in Admin Studio -> Staff & Assignments, your live student roster appears here and in the Mobile App automatically."
+        />
+      ) : (
+        <>
+          <FacultyAttendanceBoard students={students} sectionBatchId={primarySec} subjectId={primarySub} />
+
+          <div className="grid gap-6 lg:grid-cols-2">
+            <FacultyMarksEntryForm exams={exams} students={students} subjects={subjects} />
+            <FacultyHomeworkForm sectionBatchId={primarySec} subjectId={primarySub} />
+          </div>
+        </>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <PanelCard className="space-y-3">

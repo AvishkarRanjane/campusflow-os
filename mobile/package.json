@@ -1,0 +1,19 @@
+{
+  "name": "campusflow-mobile",
+  "version": "2.4.0",
+  "description": "CampusFlow OS Mobile Companion Wrapper (Capacitor Android/iOS) synced live with Institution Admin Studio",
+  "scripts": {
+    "cap:add:android": "cap add android",
+    "cap:add:ios": "cap add ios",
+    "cap:sync": "cap sync",
+    "cap:open:android": "cap open android"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.0",
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/ios": "^6.2.0"
+  }
+}

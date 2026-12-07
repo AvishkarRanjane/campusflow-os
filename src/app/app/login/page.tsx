@@ -1,4 +1,8 @@
-import React from "react";
+import React, { Suspense } from "react";
+import { connection } from "next/server";
+import { getDb, queryOne } from "@/db/client";
+import { ensureSeeded } from "@/db/ensure-seeded";
+import { isDemoQuickLoginEnabled } from "@/lib/demo-auth";
 import { PortalLoginForm, type DemoAccountPreset } from "@/components/auth/PortalLoginForm";
 
 const ERP_PRESETS: DemoAccountPreset[] = [
@@ -18,13 +22,36 @@ const ERP_PRESETS: DemoAccountPreset[] = [
   { label: "College Student (Rohan Hegde)", roleTag: "Portal 01 • B.Tech Sem 4", email: "student.rohan@aurelia.edu.in" },
 ];
 
-export default function ErpLoginPage() {
+async function ErpLoginContent() {
+  await connection();
+  await ensureSeeded();
+
+  const db = getDb();
+  const showPresets =
+    process.env.CAMPUSFLOW_CLEAN_INSTALL !== "true" &&
+    isDemoQuickLoginEnabled() &&
+    (queryOne<{ cnt: number }>(db, `SELECT COUNT(*) AS cnt FROM institutions WHERE id = 'inst_greenwood'`)?.cnt ?? 0) > 0;
+
   return (
     <PortalLoginForm
       title="CampusFlow OS Institutional Login"
       subtitle="Common institutional login engine — automatically routes each user to their role-scoped dashboard and departmental workspace."
       redirectTo="/app"
-      presets={ERP_PRESETS}
+      presets={showPresets ? ERP_PRESETS : []}
     />
+  );
+}
+
+export default function ErpLoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-[#FAFAF7] p-6 text-sm text-[var(--muted-foreground)]">
+          Loading Institutional Login...
+        </div>
+      }
+    >
+      <ErpLoginContent />
+    </Suspense>
   );
 }

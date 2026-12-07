@@ -5,11 +5,12 @@ import { signLicensePayload } from "../lib/licensing";
 import { getSeedRolePasswords } from "../lib/demo-auth";
 
 export async function seedDatabase(db: DatabaseSync): Promise<{ seeded: boolean }> {
-  const existing = queryOne<{ cnt: number }>(db, `SELECT COUNT(*) AS cnt FROM institutions`);
+  const existing = queryOne<{ cnt: number }>(db, `SELECT COUNT(*) AS cnt FROM pricing_plans`);
   if (existing && existing.cnt > 0) {
     return { seeded: false };
   }
 
+  const cleanInstall = process.env.CAMPUSFLOW_CLEAN_INSTALL === "true";
   const now = "2026-12-07T04:30:00.000Z";
   const { sellerPassword, customerPassword, campusPassword } = getSeedRolePasswords();
   const sellerHash = await hashPassword(sellerPassword);
@@ -39,16 +40,38 @@ export async function seedDatabase(db: DatabaseSync): Promise<{ seeded: boolean 
     );
   };
 
-  // 1. Platform Seller & Customer Accounts
+  // Platform Seller Accounts always exist even on clean installs
   createUser("usr_seller_owner", "Vikramaditya Kulkarni", "seller@campusflow.in", "SELLER_OWNER", null, sellerHash, 0);
   createUser("usr_seller_ops", "Ananya Sharma", "ops@campusflow.in", "SELLER_OPS", null, sellerHash, 0);
-  createUser("usr_cust_nalanda", "Dr. Sanjay Deshpande", "director@nalanda-academy.edu.in", "CUSTOMER", null, customerHash, 0);
 
-  // 2. Institutions (School Mode + College Mode)
   const schoolModules = JSON.stringify([
     "student", "academics", "attendance", "exams", "fees",
     "hr", "transport", "library", "inventory", "documents", "automation", "ai_analytics",
   ]);
+
+  if (cleanInstall) {
+    const plans = [
+      ["plan_starter", "starter", "Starter", "Small Schools (up to 500 students)", 7999, 79990, 95000, 15000, 500, 60, 50, "Email & Ticket SLA (24h)", '["student","academics","attendance","fees","documents"]', '["Student & Parent Portal","Faculty Portal","Office Core","Daily Attendance & Notices","Fee Ledgers & Receipts","Cloud Subdomain"]', 0, 1, 1],
+      ["plan_pro", "professional", "Professional", "Growing Schools & Junior Colleges", 15999, 159990, 185000, 25000, 2000, 200, 200, "Priority SLA (8h) + Onboarding", '["student","academics","attendance","exams","fees","documents","automation","library"]', '["All 8 Role Portals","School & College Mode","Examinations & Report Cards","Central Automation Engine","RFID / Biometric Ready","Excel/CSV Bulk Migration"]', 1, 1, 2],
+      ["plan_ent", "enterprise", "Enterprise", "Large Institutions & Engineering Colleges", 29999, 299990, 340000, 45000, 8000, 800, 1000, "Dedicated Success Manager (4h SLA)", schoolModules, '["All 12 ERP Modules","HR & Payroll Suite","Transport GPS & Fleet","AI & Institutional Analytics","WhatsApp Business & UPI Connectors","Hybrid / Dedicated Deployment Option"]', 0, 1, 3],
+      ["plan_custom", "custom", "Custom / Trust", "Multi-Campus Trusts & Universities", 0, 0, 0, 0, 25000, 2500, 5000, "24/7 Dedicated Engineering SLA", schoolModules, '["Multi-Institution Consolidation","Custom Self-Hosted / Air-Gapped Installer","Custom RBAC & ERP Workflows","Custom Domain & White-Label","Dedicated Database & Migration Team"]', 0, 1, 4],
+    ];
+    for (const p of plans) {
+      execute(db, `INSERT INTO pricing_plans (id, slug, name, target_customer, monthly_price, annual_price, self_hosted_price, setup_fee, student_limit, staff_limit, storage_gb, support_sla, included_modules_json, features_json, is_featured, is_active, sort_order, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [...p, now]);
+    }
+    execute(db, `INSERT INTO software_releases (id, version, title, release_notes, security_patch, compatibility_notes, package_sha256, is_current, released_at) VALUES ('rel_240', '2.4.0', 'CampusFlow OS v2.4.0 — Dual Mode & No-Code Admin Studio', 'Clean blank-slate installer with 5-Minute Setup Wizard and live Mobile Companion sync.', 1, 'Node 24 LTS, PostgreSQL 16+', 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', 1, '2026-12-01')`);
+    execute(
+      db,
+      `INSERT INTO cms_blocks (id, block_key, section, title, subtitle, payload_json, updated_by, updated_at)
+       VALUES ('cms_hero', 'homepage_hero', 'Home', 'One Platform for Classrooms, Offices, Fees, and Campus Governance', 'Eight role-isolated workspaces, an automated attendance and fee engine, and a five-minute Admin Studio built for K-12 schools and degree colleges.', '{"primaryCta":"Request a Demo","secondaryCta":"Explore Interactive Demo"}', 'seller@campusflow.in', ?)`,
+      [now],
+    );
+    return { seeded: true };
+  }
+
+  createUser("usr_cust_nalanda", "Dr. Sanjay Deshpande", "director@nalanda-academy.edu.in", "CUSTOMER", null, customerHash, 0);
+
+  // 2. Institutions (School Mode + College Mode)
   const schoolConfig = JSON.stringify({
     tagline: "Inspiring Curiosity & Academic Rigor Since 1998",
     attendanceThreshold: 75,

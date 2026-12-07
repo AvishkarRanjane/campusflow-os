@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Building2, ChevronDown, GraduationCap, Menu, ShieldCheck, X } from "lucide-react";
+import { Building2, ChevronDown, GraduationCap, Menu, ShieldCheck, Smartphone, X } from "lucide-react";
 
 const FEATURE_LINKS = [
   { href: "/features/student-management", label: "Student & Parent Hub" },
@@ -248,6 +248,17 @@ export function SiteHeader() {
                     </div>
                   </Link>
                   <Link
+                    href="/mobile/login"
+                    onClick={() => setOpenMenu(null)}
+                    className="flex items-start gap-2.5 rounded-lg px-3 py-2.5 text-sm hover:bg-[var(--muted)]"
+                  >
+                    <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary)]" />
+                    <div>
+                      <div className="font-semibold">Mobile Companion App</div>
+                      <div className="text-xs text-[var(--muted-foreground)]">Live-Synced Campus Mobile View</div>
+                    </div>
+                  </Link>
+                  <Link
                     href="/account/login"
                     onClick={() => setOpenMenu(null)}
                     className="flex items-start gap-2.5 rounded-lg px-3 py-2.5 text-sm hover:bg-[var(--muted)]"
@@ -399,9 +410,12 @@ export function SiteHeader() {
               <div className="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">
                 Portal Sign-In
               </div>
-              <div className="grid gap-2 sm:grid-cols-3">
+              <div className="grid gap-2 sm:grid-cols-2">
                 <Link href="/app/login" onClick={() => setMobileOpen(false)} className="flex min-h-[44px] items-center rounded-lg border border-[var(--border)] px-3 text-sm font-medium text-[var(--primary)]">
                   Institutional ERP
+                </Link>
+                <Link href="/mobile/login" onClick={() => setMobileOpen(false)} className="flex min-h-[44px] items-center rounded-lg border border-[var(--border)] px-3 text-sm font-medium text-[var(--primary)]">
+                  Mobile Companion App
                 </Link>
                 <Link href="/account/login" onClick={() => setMobileOpen(false)} className="flex min-h-[44px] items-center rounded-lg border border-[var(--border)] px-3 text-sm font-medium">
                   Customer Account

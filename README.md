@@ -44,20 +44,25 @@
   - **Academic Leadership** (attendance correction approvals & result publication locks)
   - **Office & Administration** (8 isolated clerical desks: Admissions, Accounts, Exams, Registrar, Superintendent, Transport, Library, Inventory)
   - **Management & Trustee** (executive collection and academic KPI visibility)
-  - **Super Admin & No-Code Studio** (5-minute Setup Wizard, School/College schema toggle, custom grading/fees/certificates, redacted sensitive PII boundary)
+  - **Super Admin & No-Code Studio** (5-minute Setup Wizard, School/College schema toggle, Students & Verified Parents, Staff/Teacher Assignments, custom fees/certs)
   - **HR & Employee Self-Service** (payroll configuration + campus staff leave/payslips)
   - **External Microsite & Visitor Desk** (`/external/[slug]`)
+- **Live-Synced Mobile Companion (`/mobile` & `mobile/`) + Desktop App (`desktop/`)**:
+  - Dedicated PWA/mobile companion (`/mobile`) and Capacitor Android/iOS project (`mobile/`) for Teachers, Students, Parents, Office Desks, and Principals that syncs every Admin Studio edit live via `/api/mobile/state`.
+  - Electron desktop wrapper (`desktop/`) for School/College management and Seller operators, plus `CAMPUSFLOW_CLEAN_INSTALL=true` mode for clean blank campus provisioning.
 
 ---
 
 ## Project Structure
 
 ```text
+├── desktop/                      # Electron desktop app wrapper + institution connector UI
 ├── docs/
 │   ├── ARCHITECTURE.md           # System boundaries & database design notes
 │   ├── preview-desktop.png       # Verified desktop viewport preview
 │   └── preview-mobile.png        # Verified mobile (375px) viewport preview
-├── public/                       # Static assets
+├── mobile/                       # Capacitor Android/iOS companion wrapper -> /mobile
+├── public/                       # Static assets & PWA app icons
 ├── src/
 │   ├── app/
 │   │   ├── (marketing)/          # Public website (16 route groups: Home, Demo, Pricing, Features...)

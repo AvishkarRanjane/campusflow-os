@@ -93,6 +93,10 @@ test.describe("CampusFlow OS Full-Story Browser Verification", () => {
     await expect(page.getByText(/REDACTED/).first()).toBeVisible();
     await page.goto("/app/institution-admin/studio");
     await expect(page.getByText(/Edit Everything/i).first()).toBeVisible();
+    await page.getByRole("button", { name: "Students & Parents" }).click();
+    await expect(page.getByText(/Add Student & Link Verified Guardian/i)).toBeVisible();
+    await page.getByRole("button", { name: "Staff, Teachers & Assignments" }).click();
+    await expect(page.getByText(/Assign Teacher to Class \/ Subject/i)).toBeVisible();
     await page.screenshot({ path: "test-results/admin-studio.png" });
 
     await page.getByRole("button", { name: "Sign Out" }).first().click();
@@ -160,5 +164,36 @@ test.describe("CampusFlow OS Full-Story Browser Verification", () => {
         await page.screenshot({ path: "test-results/demo-mobile.png" });
       }
     }
+  });
+
+  test("Mobile Companion (/mobile) authenticates Teacher & Verified Parent and syncs live state", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/mobile/login");
+    await page.getByRole("button", { name: /Faculty \/ Teacher/i }).click();
+    await page.waitForURL("**/mobile", { timeout: 15000 });
+    await expect(page.getByText("Greenwood Public School")).toBeVisible();
+    await expect(page.getByText(/Standard 10.*Division A/i).first()).toBeVisible();
+
+    await page.getByRole("button", { name: "Attendance", exact: true }).click();
+    await expect(page.getByText("Aarav Mehta").first()).toBeVisible();
+    await page.getByRole("button", { name: "PRESENT" }).first().click();
+    await expect(page.getByText(/marked PRESENT/i)).toBeVisible({ timeout: 10000 });
+    await page.screenshot({ path: "test-results/mobile-teacher.png" });
+
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.waitForURL("**/mobile/login", { timeout: 15000 });
+
+    await page.getByRole("button", { name: /Verified Parent/i }).click();
+    await page.waitForURL("**/mobile", { timeout: 15000 });
+    await expect(page.getByText("Aarav Mehta").first()).toBeVisible();
+    await expect(page.getByText("Diya Nair")).toHaveCount(0);
+    await page.getByRole("button", { name: "Fees", exact: true }).click();
+    await expect(page.getByText(/Fee Ledger/i)).toBeVisible();
+    await page.screenshot({ path: "test-results/mobile-parent.png" });
+
+    expect(errors).toEqual([]);
   });
 });

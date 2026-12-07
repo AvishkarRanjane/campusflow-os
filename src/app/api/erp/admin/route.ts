@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
+import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { hashPassword } from "better-auth/crypto";
-import { execute, getDb, nowIso, queryOne, uid } from "@/db/client";
+import { execute, getDb, nowIso, queryAll, queryOne, uid } from "@/db/client";
 import { getErpContext } from "@/lib/auth-helpers";
 import { STARTER_TEMPLATES } from "@/lib/academic-mode";
 import { generateTemporaryPassword } from "@/lib/demo-auth";
@@ -19,6 +20,8 @@ const adminSchema = z.discriminatedUnion("action", [
     customDomain: z.string().max(120),
     contactEmail: z.string().email().or(z.literal("")),
     contactPhone: z.string().max(40),
+    city: z.string().max(80).optional().default(""),
+    state: z.string().max(80).optional().default(""),
     micrositeEnabled: z.boolean(),
   }),
   z.object({
@@ -54,6 +57,12 @@ const adminSchema = z.discriminatedUnion("action", [
     credits: z.number().int().min(1).max(20),
   }),
   z.object({
+    action: z.literal("ADD_EXAMINATION"),
+    title: z.string().min(2),
+    examType: z.string().min(2),
+    examDate: z.string().min(4),
+  }),
+  z.object({
     action: z.literal("SAVE_POLICIES"),
     attendanceThreshold: z.number().int().min(50).max(95),
     correctionWindowHours: z.number().int().min(1).max(720),
@@ -80,6 +89,10 @@ const adminSchema = z.discriminatedUnion("action", [
     academicUnitId: z.string().optional(),
   }),
   z.object({
+    action: z.literal("SYNC_FEE_LEDGER"),
+    feeStructureId: z.string().optional(),
+  }),
+  z.object({
     action: z.literal("UPSERT_CUSTOM_ROLE"),
     name: z.string().min(2),
     description: z.string().max(200),
@@ -89,11 +102,41 @@ const adminSchema = z.discriminatedUnion("action", [
     action: z.literal("ADD_STAFF_USER"),
     name: z.string().min(2),
     email: z.string().email(),
+    password: z.string().min(6).max(80).optional(),
     portalRole: z.string().min(2),
     officeWorkspace: z.string().default("NONE"),
     departmentName: z.string().default("General"),
     designation: z.string().default("Staff"),
     canPublishResults: z.boolean().default(false),
+  }),
+  z.object({
+    action: z.literal("ASSIGN_TEACHER"),
+    teacherUserId: z.string().min(2),
+    sectionBatchId: z.string().min(2),
+    subjectId: z.string().min(2),
+    setAsClassLead: z.boolean().optional().default(false),
+  }),
+  z.object({
+    action: z.literal("REMOVE_TEACHER_ASSIGNMENT"),
+    assignmentId: z.string().min(2),
+  }),
+  z.object({
+    action: z.literal("ADD_STUDENT_WITH_PARENT"),
+    fullName: z.string().min(2),
+    admissionNo: z.string().min(2),
+    rollNo: z.string().min(1),
+    academicUnitId: z.string().min(2),
+    sectionBatchId: z.string().min(2),
+    email: z.string().email(),
+    phone: z.string().max(30).optional().default(""),
+    studentPassword: z.string().min(6).max(80).optional(),
+    createStudentLogin: z.boolean().default(true),
+    parentName: z.string().max(120).optional().default(""),
+    parentEmail: z.string().email().or(z.literal("")).optional().default(""),
+    relationship: z.string().max(40).optional().default("Guardian"),
+    parentPassword: z.string().min(6).max(80).optional(),
+    createParentLogin: z.boolean().default(true),
+    attachFees: z.boolean().default(true),
   }),
   z.object({
     action: z.literal("IMPORT_CSV_STUDENTS"),
@@ -104,6 +147,91 @@ const adminSchema = z.discriminatedUnion("action", [
     action: z.literal("COMPLETE_SETUP"),
   }),
 ]);
+
+async function provisionPortalAccount(
+  db: DatabaseSync,
+  params: {
+    name: string;
+    email: string;
+    password?: string;
+    instId: string;
+    portalRole: string;
+    officeWorkspace: string;
+    departmentName: string;
+    designation: string;
+    canPublishResults: boolean;
+    now: string;
+  },
+): Promise<{ userId: string; tempPassword: string | null }> {
+  const cleanEmail = params.email.trim().toLowerCase();
+  const existing = queryOne<{ id: string }>(db, `SELECT id FROM "user" WHERE lower(email) = ?`, [cleanEmail]);
+  let userId = existing?.id;
+  let issuedPassword: string | null = null;
+
+  if (!userId) {
+    userId = uid("usr");
+    const chosen = params.password?.trim() || generateTemporaryPassword();
+    issuedPassword = chosen;
+    const hash = await hashPassword(chosen);
+    execute(
+      db,
+      `INSERT INTO "user" ("id","name","email","emailVerified","image","createdAt","updatedAt","twoFactorEnabled","platformRole","activeInstitutionId")
+       VALUES (?,?,?,1,NULL,?,?,0,'INSTITUTION_USER',?)`,
+      [userId, params.name.trim(), cleanEmail, params.now, params.now, params.instId],
+    );
+    execute(
+      db,
+      `INSERT INTO "account" ("id","accountId","providerId","userId","password","createdAt","updatedAt")
+       VALUES (?, ?, 'credential', ?, ?, ?, ?)`,
+      [uid("acc"), userId, userId, hash, params.now, params.now],
+    );
+  }
+
+  execute(
+    db,
+    `INSERT OR REPLACE INTO institution_memberships (id, institution_id, user_id, portal_role, office_workspace, department_name, designation, employee_code, can_publish_results, status)
+     VALUES (?,?,?,?,?,?,?,?,?,'ACTIVE')`,
+    [
+      uid("mem"),
+      params.instId,
+      userId,
+      params.portalRole,
+      params.portalRole === "OFFICE" ? params.officeWorkspace : "NONE",
+      params.departmentName,
+      params.designation,
+      params.portalRole === "STUDENT" || params.portalRole === "PARENT"
+        ? ""
+        : `EMP-${String(Math.floor(100 + Math.random() * 899))}`,
+      params.canPublishResults ? 1 : 0,
+    ],
+  );
+
+  return { userId, tempPassword: issuedPassword };
+}
+
+function attachFeeHeadsToStudent(db: DatabaseSync, instId: string, studentId: string, targetFeeId?: string): number {
+  const structures = targetFeeId
+    ? queryAll<{ id: string; amount: number }>(db, `SELECT id, amount FROM fee_structures WHERE institution_id = ? AND id = ?`, [instId, targetFeeId])
+    : queryAll<{ id: string; amount: number }>(db, `SELECT id, amount FROM fee_structures WHERE institution_id = ?`, [instId]);
+  let created = 0;
+  for (const fs of structures) {
+    const exists = queryOne<{ id: string }>(
+      db,
+      `SELECT id FROM fee_ledger WHERE institution_id = ? AND student_id = ? AND fee_structure_id = ?`,
+      [instId, studentId, fs.id],
+    );
+    if (!exists) {
+      execute(
+        db,
+        `INSERT INTO fee_ledger (id, institution_id, student_id, fee_structure_id, amount_due, concession_amount, amount_paid, status)
+         VALUES (?,?,?,?,?,0,0,'PENDING')`,
+        [uid("fl"), instId, studentId, fs.id, fs.amount],
+      );
+      created++;
+    }
+  }
+  return created;
+}
 
 export async function POST(request: Request) {
   const ctx = await getErpContext();
@@ -129,12 +257,17 @@ export async function POST(request: Request) {
   const cfg = { ...ctx.config };
   const d = parsed.data;
 
+  // Keep institution.updated_at fresh for live Mobile & Desktop sync polling
+  const touchInstitution = () => {
+    execute(db, `UPDATE institutions SET updated_at = ? WHERE id = ?`, [now, instId]);
+  };
+
   if (d.action === "SAVE_IDENTITY") {
     cfg.tagline = d.tagline;
     cfg.micrositeEnabled = d.micrositeEnabled;
     execute(
       db,
-      `UPDATE institutions SET name = ?, short_code = ?, logo_text = ?, primary_color = ?, accent_color = ?, custom_domain = ?, contact_email = ?, contact_phone = ?, config_json = ?, updated_at = ? WHERE id = ?`,
+      `UPDATE institutions SET name = ?, short_code = ?, logo_text = ?, primary_color = ?, accent_color = ?, custom_domain = ?, contact_email = ?, contact_phone = ?, city = ?, state = ?, config_json = ?, updated_at = ? WHERE id = ?`,
       [
         d.name,
         d.shortCode.toUpperCase(),
@@ -144,6 +277,8 @@ export async function POST(request: Request) {
         d.customDomain,
         d.contactEmail,
         d.contactPhone,
+        d.city,
+        d.state,
         JSON.stringify(cfg),
         now,
         instId,
@@ -221,6 +356,7 @@ export async function POST(request: Request) {
       `INSERT INTO academic_units (id, institution_id, name, kind, department_name, sort_order) VALUES (?,?,?,?,?,99)`,
       [uid("unit"), instId, d.name, kind, d.departmentName],
     );
+    touchInstitution();
   } else if (d.action === "DELETE_UNIT") {
     const stuCount = queryOne<{ cnt: number }>(
       db,
@@ -231,18 +367,42 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Cannot delete unit with enrolled students. Reassign students first." }, { status: 400 });
     }
     execute(db, `DELETE FROM academic_units WHERE id = ? AND institution_id = ?`, [d.unitId, instId]);
+    touchInstitution();
   } else if (d.action === "ADD_SECTION") {
     execute(
       db,
       `INSERT INTO section_batches (id, institution_id, academic_unit_id, name, semester_label) VALUES (?,?,?,?,?)`,
       [uid("sec"), instId, d.academicUnitId, d.name, d.semesterLabel],
     );
+    touchInstitution();
   } else if (d.action === "ADD_SUBJECT") {
     execute(
       db,
       `INSERT INTO subjects (id, institution_id, academic_unit_id, code, name, max_marks, pass_marks, credits) VALUES (?,?,?,?,?,?,?,?)`,
       [uid("sub"), instId, d.academicUnitId, d.code.toUpperCase(), d.name, d.maxMarks, d.passMarks, d.credits],
     );
+    touchInstitution();
+  } else if (d.action === "ADD_EXAMINATION") {
+    let year = queryOne<{ id: string }>(
+      db,
+      `SELECT id FROM academic_years WHERE institution_id = ? ORDER BY is_current DESC LIMIT 1`,
+      [instId],
+    );
+    if (!year) {
+      const yrId = uid("ay");
+      execute(
+        db,
+        `INSERT INTO academic_years (id, institution_id, name, is_current, start_date, end_date) VALUES (?,?,'2026-27',1,'2026-06-01','2027-05-01')`,
+        [yrId, instId],
+      );
+      year = { id: yrId };
+    }
+    execute(
+      db,
+      `INSERT INTO examinations (id, institution_id, title, exam_type, academic_year_id, exam_date, status) VALUES (?,?,?,?,?,?,'SCHEDULED')`,
+      [uid("ex"), instId, d.title, d.examType, year.id, d.examDate],
+    );
+    touchInstitution();
   } else if (d.action === "SAVE_POLICIES") {
     cfg.attendanceThreshold = d.attendanceThreshold;
     cfg.correctionWindowHours = d.correctionWindowHours;
@@ -270,49 +430,40 @@ export async function POST(request: Request) {
       `INSERT INTO fee_structures (id, institution_id, title, academic_unit_id, category, amount, due_date, installment_label) VALUES (?,?,?,?,?,?,?,?)`,
       [uid("fs"), instId, d.title, d.academicUnitId || null, d.category, d.amount, d.dueDate, d.installmentLabel],
     );
+    touchInstitution();
+  } else if (d.action === "SYNC_FEE_LEDGER") {
+    const activeStudents = queryAll<{ id: string }>(
+      db,
+      `SELECT id FROM students WHERE institution_id = ? AND status = 'ACTIVE'`,
+      [instId],
+    );
+    let createdCount = 0;
+    for (const stu of activeStudents) {
+      createdCount += attachFeeHeadsToStudent(db, instId, stu.id, d.feeStructureId);
+    }
+    touchInstitution();
+    return NextResponse.json({ ok: true, createdCount });
   } else if (d.action === "UPSERT_CUSTOM_ROLE") {
     execute(
       db,
       `INSERT INTO custom_roles (id, institution_id, name, description, permissions_json, updated_at) VALUES (?,?,?,?,?,?)`,
       [uid("crole"), instId, d.name, d.description, JSON.stringify(d.permissions), now],
     );
+    touchInstitution();
   } else if (d.action === "ADD_STAFF_USER") {
-    let existing = queryOne<{ id: string }>(db, `SELECT id FROM "user" WHERE lower(email) = lower(?)`, [d.email]);
-    let generatedPassword: string | null = null;
-    if (!existing) {
-      const userId = uid("usr");
-      generatedPassword = generateTemporaryPassword();
-      const hash = await hashPassword(generatedPassword);
-      execute(
-        db,
-        `INSERT INTO "user" ("id","name","email","emailVerified","image","createdAt","updatedAt","twoFactorEnabled","platformRole","activeInstitutionId")
-         VALUES (?,?,?,1,NULL,?,?,0,'INSTITUTION_USER',?)`,
-        [userId, d.name, d.email, now, now, instId],
-      );
-      execute(
-        db,
-        `INSERT INTO "account" ("id","accountId","providerId","userId","password","createdAt","updatedAt")
-         VALUES (?, ?, 'credential', ?, ?, ?, ?)`,
-        [uid("acc"), userId, userId, hash, now, now],
-      );
-      existing = { id: userId };
-    }
-    execute(
-      db,
-      `INSERT OR REPLACE INTO institution_memberships (id, institution_id, user_id, portal_role, office_workspace, department_name, designation, employee_code, can_publish_results, status)
-       VALUES (?,?,?,?,?,?,?,?,?,'ACTIVE')`,
-      [
-        uid("mem"),
-        instId,
-        existing.id,
-        d.portalRole,
-        d.portalRole === "OFFICE" ? d.officeWorkspace : "NONE",
-        d.departmentName,
-        d.designation,
-        `EMP-${String(Math.floor(100 + Math.random() * 899))}`,
-        d.canPublishResults ? 1 : 0,
-      ],
-    );
+    const account = await provisionPortalAccount(db, {
+      name: d.name,
+      email: d.email,
+      password: d.password,
+      instId,
+      portalRole: d.portalRole,
+      officeWorkspace: d.officeWorkspace,
+      departmentName: d.departmentName,
+      designation: d.designation,
+      canPublishResults: d.canPublishResults,
+      now,
+    });
+    touchInstitution();
     logAudit(db, {
       institutionId: instId,
       actorUserId: ctx.userId,
@@ -321,7 +472,113 @@ export async function POST(request: Request) {
       targetType: "InstitutionMembership",
       targetId: d.email,
     });
-    return NextResponse.json({ ok: true, tempPassword: generatedPassword });
+    return NextResponse.json({
+      ok: true,
+      email: d.email.trim().toLowerCase(),
+      tempPassword: account.tempPassword,
+      portalRole: d.portalRole,
+    });
+  } else if (d.action === "ASSIGN_TEACHER") {
+    const existing = queryOne<{ id: string }>(
+      db,
+      `SELECT id FROM teacher_assignments WHERE institution_id = ? AND teacher_user_id = ? AND section_batch_id = ? AND subject_id = ?`,
+      [instId, d.teacherUserId, d.sectionBatchId, d.subjectId],
+    );
+    if (!existing) {
+      execute(
+        db,
+        `INSERT INTO teacher_assignments (id, institution_id, teacher_user_id, section_batch_id, subject_id) VALUES (?,?,?,?,?)`,
+        [uid("ta"), instId, d.teacherUserId, d.sectionBatchId, d.subjectId],
+      );
+    }
+    if (d.setAsClassLead) {
+      execute(
+        db,
+        `UPDATE section_batches SET class_lead_user_id = ? WHERE id = ? AND institution_id = ?`,
+        [d.teacherUserId, d.sectionBatchId, instId],
+      );
+    }
+    touchInstitution();
+  } else if (d.action === "REMOVE_TEACHER_ASSIGNMENT") {
+    execute(db, `DELETE FROM teacher_assignments WHERE id = ? AND institution_id = ?`, [d.assignmentId, instId]);
+    touchInstitution();
+  } else if (d.action === "ADD_STUDENT_WITH_PARENT") {
+    let studentUserId: string | null = null;
+    let studentTempPassword: string | null = null;
+    if (d.createStudentLogin) {
+      const stuAcc = await provisionPortalAccount(db, {
+        name: d.fullName,
+        email: d.email,
+        password: d.studentPassword,
+        instId,
+        portalRole: "STUDENT",
+        officeWorkspace: "NONE",
+        departmentName: "Academics",
+        designation: "Student",
+        canPublishResults: false,
+        now,
+      });
+      studentUserId = stuAcc.userId;
+      studentTempPassword = stuAcc.tempPassword;
+    }
+
+    const stuId = uid("stu");
+    execute(
+      db,
+      `INSERT INTO students (id, institution_id, user_id, admission_no, full_name, email, phone, academic_unit_id, section_batch_id, roll_no, status, medical_notes, gov_id_masked, admission_date)
+       VALUES (?,?,?,?,?,?,?,?,?,?,'ACTIVE','None recorded','XXXX-XXXX-0000',?)`,
+      [stuId, instId, studentUserId, d.admissionNo.trim(), d.fullName.trim(), d.email.trim().toLowerCase(), d.phone, d.academicUnitId, d.sectionBatchId, d.rollNo.trim(), now.slice(0, 10)],
+    );
+
+    let parentTempPassword: string | null = null;
+    const cleanParentEmail = d.parentEmail?.trim().toLowerCase() || "";
+    if (cleanParentEmail && d.createParentLogin) {
+      const parentAcc = await provisionPortalAccount(db, {
+        name: d.parentName?.trim() || `${d.fullName.trim()} Guardian`,
+        email: cleanParentEmail,
+        password: d.parentPassword,
+        instId,
+        portalRole: "PARENT",
+        officeWorkspace: "NONE",
+        departmentName: "Guardian",
+        designation: d.relationship || "Guardian",
+        canPublishResults: false,
+        now,
+      });
+      parentTempPassword = parentAcc.tempPassword;
+      execute(
+        db,
+        `INSERT OR IGNORE INTO guardian_links (id, institution_id, parent_user_id, student_id, relationship, verified)
+         VALUES (?,?,?,?,?,1)`,
+        [uid("gl"), instId, parentAcc.userId, stuId, d.relationship || "Guardian"],
+      );
+    }
+
+    let feeItemsCreated = 0;
+    if (d.attachFees) {
+      feeItemsCreated = attachFeeHeadsToStudent(db, instId, stuId);
+    }
+
+    touchInstitution();
+    logAudit(db, {
+      institutionId: instId,
+      actorUserId: ctx.userId,
+      actorRole: ctx.membership.portal_role,
+      action: "ADMIN_ADD_STUDENT",
+      targetType: "Student",
+      targetId: d.admissionNo,
+      details: { feeItemsCreated, verifiedGuardianLinked: Boolean(cleanParentEmail && d.createParentLogin) },
+    });
+
+    return NextResponse.json({
+      ok: true,
+      studentId: stuId,
+      studentEmail: d.email.trim().toLowerCase(),
+      studentTempPassword,
+      parentEmail: cleanParentEmail || null,
+      parentTempPassword,
+      feeItemsCreated,
+    });
   } else if (d.action === "IMPORT_CSV_STUDENTS") {
     const lines = d.csvText
       .split(/\r?\n/)
@@ -349,13 +606,34 @@ export async function POST(request: Request) {
     }
     if (!d.dryRun) {
       for (const r of parsedRows.filter((x) => x.valid)) {
+        const stuAcc = await provisionPortalAccount(db, {
+          name: r.fullName,
+          email: r.email,
+          instId,
+          portalRole: "STUDENT",
+          officeWorkspace: "NONE",
+          departmentName: "Academics",
+          designation: "Student",
+          canPublishResults: false,
+          now,
+        });
+        const newStuId = uid("stu");
         execute(
           db,
-          `INSERT OR IGNORE INTO students (id, institution_id, admission_no, full_name, email, phone, academic_unit_id, section_batch_id, roll_no, status, medical_notes, gov_id_masked, admission_date)
-           VALUES (?,?,?,?,?,'',?,?,?, 'ACTIVE', 'None', 'XXXX-XXXX-0000', ?)`,
-          [uid("stu"), instId, r.admissionNo, r.fullName, r.email, defaultUnit.id, defaultSection.id, r.rollNo, now.slice(0, 10)],
+          `INSERT OR IGNORE INTO students (id, institution_id, user_id, admission_no, full_name, email, phone, academic_unit_id, section_batch_id, roll_no, status, medical_notes, gov_id_masked, admission_date)
+           VALUES (?,?,?,?,?,?,'',?,?,?, 'ACTIVE', 'None', 'XXXX-XXXX-0000', ?)`,
+          [newStuId, instId, stuAcc.userId, r.admissionNo, r.fullName, r.email.toLowerCase(), defaultUnit.id, defaultSection.id, r.rollNo, now.slice(0, 10)],
         );
+        const insertedRow = queryOne<{ id: string }>(
+          db,
+          `SELECT id FROM students WHERE institution_id = ? AND admission_no = ?`,
+          [instId, r.admissionNo],
+        );
+        if (insertedRow) {
+          attachFeeHeadsToStudent(db, instId, insertedRow.id);
+        }
       }
+      touchInstitution();
     }
     logAudit(db, {
       institutionId: instId,

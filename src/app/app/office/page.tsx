@@ -105,24 +105,28 @@ export default async function OfficeWorkspacePage() {
             <StatusBadge tone="primary">{admissions.length} Applications</StatusBadge>
           </div>
           <div className="divide-y divide-[var(--border)] text-sm">
-            {admissions.map((adm) => (
-              <div key={adm.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <div>
-                  <span className="font-mono text-xs text-[var(--primary)]">{adm.application_code}</span>
-                  <div className="font-semibold">{adm.applicant_name} — {adm.target_unit_name}</div>
-                  <div className="text-xs text-[var(--muted-foreground)]">Merit Score: {adm.merit_score}%</div>
+            {admissions.length === 0 ? (
+              <p className="py-3 text-xs text-[var(--muted-foreground)]">No admission applications submitted yet.</p>
+            ) : (
+              admissions.map((adm) => (
+                <div key={adm.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div>
+                    <span className="font-mono text-xs text-[var(--primary)]">{adm.application_code}</span>
+                    <div className="font-semibold">{adm.applicant_name} — {adm.target_unit_name}</div>
+                    <div className="text-xs text-[var(--muted-foreground)]">Merit Score: {adm.merit_score}%</div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <StatusBadge tone={adm.status === "APPROVED" ? "success" : "warning"}>{adm.status}</StatusBadge>
+                    {adm.status !== "APPROVED" && (
+                      <ErpActionButton
+                        label="Approve Admission"
+                        payload={{ op: "DECIDE_ADMISSION", admissionId: adm.id, status: "APPROVED" }}
+                      />
+                    )}
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <StatusBadge tone={adm.status === "APPROVED" ? "success" : "warning"}>{adm.status}</StatusBadge>
-                  {adm.status !== "APPROVED" && (
-                    <ErpActionButton
-                      label="Approve Admission"
-                      payload={{ op: "DECIDE_ADMISSION", admissionId: adm.id, status: "APPROVED" }}
-                    />
-                  )}
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </PanelCard>
       )}
@@ -150,18 +154,22 @@ export default async function OfficeWorkspacePage() {
           <PanelCard>
             <h3 className="text-sm font-semibold">Student Fee Ledger</h3>
             <div className="mt-3 divide-y divide-[var(--border)] text-xs">
-              {ledgers.map((l) => (
-                <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                  <div>
-                    <div className="font-semibold">{l.student_name}</div>
-                    <div className="text-[var(--muted-foreground)]">{l.title}</div>
+              {ledgers.length === 0 ? (
+                <p className="py-2 text-[var(--muted-foreground)]">No fee ledgers assigned yet. Add fee heads and sync students from Admin Studio.</p>
+              ) : (
+                ledgers.map((l) => (
+                  <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                    <div>
+                      <div className="font-semibold">{l.student_name}</div>
+                      <div className="text-[var(--muted-foreground)]">{l.title}</div>
+                    </div>
+                    <div className="flex items-center gap-3 tabular-nums">
+                      <span>Paid ₹{l.amount_paid.toLocaleString()} / ₹{(l.amount_due - l.concession_amount).toLocaleString()}</span>
+                      <StatusBadge tone={l.status === "PAID" ? "success" : "warning"}>{l.status}</StatusBadge>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-3 tabular-nums">
-                    <span>Paid ₹{l.amount_paid.toLocaleString()} / ₹{(l.amount_due - l.concession_amount).toLocaleString()}</span>
-                    <StatusBadge tone={l.status === "PAID" ? "success" : "warning"}>{l.status}</StatusBadge>
-                  </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </PanelCard>
         </div>

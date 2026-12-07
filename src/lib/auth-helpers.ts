@@ -27,6 +27,7 @@ export interface InstitutionRecord {
   setup_completed: number;
   enabled_modules_json: string;
   config_json: string;
+  updated_at?: string;
 }
 
 export interface ErpRequestContext {

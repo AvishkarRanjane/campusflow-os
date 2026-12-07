@@ -78,16 +78,20 @@ export default async function StudentPortalPage() {
         {/* Academics & Homework */}
         <PanelCard className="space-y-3">
           <h2 className="text-base font-semibold">Academics &amp; Homework Submissions</h2>
-          {homeworks.map((hw) => (
-            <div key={hw.id} className="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 text-xs">
-              <div className="flex justify-between font-semibold">
-                <span>{hw.title}</span>
-                <span className="text-[var(--muted-foreground)]">Due {hw.due_date}</span>
+          {homeworks.length === 0 ? (
+            <p className="text-xs text-[var(--muted-foreground)]">No homework assigned yet for your class.</p>
+          ) : (
+            homeworks.map((hw) => (
+              <div key={hw.id} className="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 text-xs">
+                <div className="flex justify-between font-semibold">
+                  <span>{hw.title}</span>
+                  <span className="text-[var(--muted-foreground)]">Due {hw.due_date}</span>
+                </div>
+                <p className="mt-1 text-[var(--muted-foreground)]">{hw.description}</p>
+                <HomeworkSubmitBox homeworkId={hw.id} studentId={student.id} />
               </div>
-              <p className="mt-1 text-[var(--muted-foreground)]">{hw.description}</p>
-              <HomeworkSubmitBox homeworkId={hw.id} studentId={student.id} />
-            </div>
-          ))}
+            ))
+          )}
         </PanelCard>
 
         {/* Attendance Log + Correction Request */}
@@ -145,30 +149,34 @@ export default async function StudentPortalPage() {
         {/* Fees & Receipts */}
         <PanelCard className="space-y-3">
           <h2 className="text-base font-semibold">Fees, Installments &amp; Receipts</h2>
-          <div className="divide-y divide-[var(--border)] text-xs">
-            {ledgers.map((l) => {
-              const bal = Math.max(0, l.amount_due - l.concession_amount - l.amount_paid);
-              return (
-                <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                  <div>
-                    <div className="font-semibold">{l.title}</div>
-                    <div className="text-[var(--muted-foreground)] tabular-nums">
-                      Paid ₹{l.amount_paid.toLocaleString()} / ₹{(l.amount_due - l.concession_amount).toLocaleString()}
+          {ledgers.length === 0 ? (
+            <p className="text-xs text-[var(--muted-foreground)]">No fee dues assigned to your ledger yet.</p>
+          ) : (
+            <div className="divide-y divide-[var(--border)] text-xs">
+              {ledgers.map((l) => {
+                const bal = Math.max(0, l.amount_due - l.concession_amount - l.amount_paid);
+                return (
+                  <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                    <div>
+                      <div className="font-semibold">{l.title}</div>
+                      <div className="text-[var(--muted-foreground)] tabular-nums">
+                        Paid ₹{l.amount_paid.toLocaleString()} / ₹{(l.amount_due - l.concession_amount).toLocaleString()}
+                      </div>
                     </div>
+                    {bal > 0 ? (
+                      <ErpActionButton
+                        label={`Pay ₹${bal.toLocaleString()}`}
+                        variant="accent"
+                        payload={{ op: "PAY_FEE", ledgerId: l.id, studentId: student.id, amount: bal, mode: "ONLINE" }}
+                      />
+                    ) : (
+                      <StatusBadge tone="success">PAID</StatusBadge>
+                    )}
                   </div>
-                  {bal > 0 ? (
-                    <ErpActionButton
-                      label={`Pay ₹${bal.toLocaleString()}`}
-                      variant="accent"
-                      payload={{ op: "PAY_FEE", ledgerId: l.id, studentId: student.id, amount: bal, mode: "ONLINE" }}
-                    />
-                  ) : (
-                    <StatusBadge tone="success">PAID</StatusBadge>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </PanelCard>
       </div>
 
